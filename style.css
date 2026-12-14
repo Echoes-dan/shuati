@@ -465,6 +465,44 @@ main {
 }
 .toast.show { opacity: .96; transform: translateX(-50%) translateY(0); }
 
+/* ---------- answer sheet ---------- */
+.sheet {
+  position: fixed; z-index: 45; left: 50%; top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(520px, calc(100vw - 32px)); max-height: min(72vh, 640px); overflow: auto;
+  background: var(--card); border: 1px solid var(--line); border-radius: 18px;
+  box-shadow: var(--shadow-lg); padding: 18px;
+}
+.sheet[hidden] { display: none; }
+.sheet-backdrop {
+  position: fixed; inset: 0; z-index: 44; display: none;
+  background: rgba(10, 14, 24, .45);
+  backdrop-filter: blur(2px);
+}
+.sheet-backdrop.show { display: block; }
+.palette { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 8px; }
+.palette-btn {
+  aspect-ratio: 1; border-radius: 10px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--bg); color: var(--muted);
+  font-size: 12.5px; font-weight: 600;
+  transition: transform .1s, border-color .15s;
+}
+.palette-btn:hover { border-color: var(--brand); color: var(--text); }
+.palette-btn:active { transform: scale(.94); }
+.palette-btn.ok { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
+.palette-btn.bad { background: var(--bad-soft); color: var(--bad); border-color: transparent; }
+.palette-btn.warn { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+.palette-btn.current { outline: 2px solid var(--brand); outline-offset: 1px; color: var(--text); }
+.palette-legend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 14px; }
+.palette-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.palette-legend .dot { width: 9px; height: 9px; border-radius: 3px; background: var(--bg); border: 1px solid var(--line); display: inline-block; }
+.palette-legend .dot.ok { background: var(--ok-soft); border-color: var(--ok); }
+.palette-legend .dot.bad { background: var(--bad-soft); border-color: var(--bad); }
+.palette-legend .dot.warn { background: var(--warn-soft); border-color: var(--warn); }
+.icon-btn.sm { width: 30px; height: 30px; border-radius: 9px; font-size: 14px; }
+.icon-btn:disabled { opacity: .35; cursor: not-allowed; }
+.icon-btn:disabled:hover { border-color: var(--line); }
+
 /* ============ 平板 ============ */
 @media (max-width: 900px) {
   .home-layout { grid-template-columns: 1fr; }

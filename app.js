@@ -109,6 +109,7 @@
   function go(name, params) {
     if (route.name !== name) history.push(route);
     route = Object.assign({ name }, params || {});
+    document.onkeydown = null;
     btnBack.hidden = history.length === 0;
     render();
     window.scrollTo({ top: 0 });
@@ -260,8 +261,9 @@
     const s = state.session;
     if (!s) { go('home'); return; }
     if (s.index >= s.ids.length) { quizResult(); return; }
+    s.answers = s.answers || {};
     const q = qById(s.ids[s.index]);
-    const prev = s.answers ? s.answers[q.id] : null;
+    const prev = s.answers[q.id];
     const autoNext = state.settings.autoNext;
     let given = prev && prev.given !== undefined ? prev.given : '';
     let submitted = !!prev && state.settings.instant;
@@ -269,16 +271,64 @@
     app.innerHTML = `
       <div class="narrow">
         <div class="qbar">
+          <button class="icon-btn sm" id="prevBtn" title="上一题" ${s.index === 0 ? 'disabled' : ''}>‹</button>
           <span class="count"><b>${s.index + 1}</b> / ${s.ids.length}</span>
           <div class="progress"><i style="width:${(s.index) / s.ids.length * 100}%"></i></div>
+          <button class="chip" id="openPalette" title="答题卡">答题卡</button>
           <button class="chip ${autoNext ? 'active' : ''}" id="toggleAuto" title="答对后自动跳到下一题">自动下一题</button>
         </div>
         <div class="card" id="qcard"></div>
       </div>
+      <div class="sheet-backdrop" id="paletteBackdrop"></div>
+      <div class="sheet" id="paletteSheet" hidden>
+        <div class="row between" style="margin-bottom:12px">
+          <b>答题卡</b>
+          <button class="icon-btn sm" id="closePalette">✕</button>
+        </div>
+        <div class="palette" id="paletteGrid"></div>
+        <div class="palette-legend small muted">
+          <span><i class="dot ok"></i>答对</span>
+          <span><i class="dot bad"></i>答错</span>
+          <span><i class="dot warn"></i>已作答</span>
+          <span><i class="dot"></i>未作答</span>
+        </div>
+      </div>
     `;
+    const goto = i => {
+      if (i < 0 || i >= s.ids.length) return;
+      s.index = i; save(); quiz();
+    };
+    app.querySelector('#prevBtn').onclick = () => goto(s.index - 1);
     app.querySelector('#toggleAuto').onclick = () => {
       state.settings.autoNext = !state.settings.autoNext;
       save(); quiz();
+    };
+
+    // 答题卡
+    const sheet = app.querySelector('#paletteSheet');
+    const backdrop = app.querySelector('#paletteBackdrop');
+    const openPalette = () => {
+      app.querySelector('#paletteGrid').innerHTML = s.ids.map((id, i) => {
+        const r = s.results[id];
+        const cls = r === true ? 'ok' : r === false ? 'bad' : (r === undefined && s.answers && s.answers[id]) ? 'warn' : '';
+        return `<button class="palette-btn ${cls} ${i === s.index ? 'current' : ''}" data-i="${i}">${i + 1}</button>`;
+      }).join('');
+      sheet.hidden = false; backdrop.classList.add('show');
+    };
+    const closePalette = () => { sheet.hidden = true; backdrop.classList.remove('show'); };
+    app.querySelector('#openPalette').onclick = openPalette;
+    app.querySelector('#closePalette').onclick = closePalette;
+    backdrop.onclick = closePalette;
+    app.querySelector('#paletteGrid').onclick = e => {
+      const b = e.target.closest('.palette-btn'); if (!b) return;
+      closePalette(); goto(+b.dataset.i);
+    };
+
+    // 键盘快捷键（桌面）
+    document.onkeydown = e => {
+      if (e.target.matches('input, textarea')) return;
+      if (e.key === 'ArrowLeft') goto(s.index - 1);
+      if (e.key === 'ArrowRight') goto(s.index + 1);
     };
     renderQuestion();
 
@@ -331,6 +381,7 @@
         <div class="actions">
           ${showFeedback ? `
             ${correct === null ? `<button class="btn ghost" id="selfOk">自评：答对</button><button class="btn danger" id="selfBad">自评：答错</button>` : ''}
+            ${s.index > 0 ? `<button class="btn outline" id="prevBtn2">上一题</button>` : ''}
             <button class="btn" id="nextBtn">${s.index + 1 < s.ids.length ? '下一题' : '查看结果'}</button>
           ` : `
             <button class="btn ghost" id="skipBtn">跳过</button>
@@ -359,6 +410,8 @@
       } else {
         const next = card.querySelector('#nextBtn');
         next.onclick = () => { s.index++; save(); quiz(); };
+        const prev2 = card.querySelector('#prevBtn2');
+        if (prev2) prev2.onclick = () => goto(s.index - 1);
         if (correct === null) {
           card.querySelector('#selfOk').onclick = () => { recordAnswer(q, true, given); s.answers[q.id] = { correct: true, given }; save(); quiz(); };
           card.querySelector('#selfBad').onclick = () => { recordAnswer(q, false, given); s.answers[q.id] = { correct: false, given }; save(); quiz(); };
