@@ -330,6 +330,13 @@ main {
   transition: border-color .16s var(--ease), background .16s var(--ease), transform .1s var(--ease);
 }
 .option:hover { border-color: color-mix(in srgb, var(--brand) 45%, var(--line)); background: color-mix(in srgb, var(--brand) 3%, var(--card)); }
+/* 触屏设备没有真正的 hover：避免点击后残留高亮，看起来像已选中 */
+@media (hover: none), (pointer: coarse) {
+  .option:hover { border-color: var(--line); background: var(--card); }
+  .option.selected:hover { border-color: var(--brand); background: var(--brand-soft); }
+  .option.correct:hover { border-color: var(--ok); background: var(--ok-soft); }
+  .option.wrong:hover { border-color: var(--bad); background: var(--bad-soft); }
+}
 .option:active { transform: scale(.995); }
 .option .key {
   flex: none; width: 27px; height: 27px; border-radius: 8px;
