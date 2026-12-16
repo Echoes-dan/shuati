@@ -892,6 +892,17 @@
     { k: 'bad', t: '翘，去图书馆', d: '同样是自学，姿势好歹体面一点。' }
   ];
 
+  const SKIP_REASONS = [
+    '闹钟响的时候宿舍正好停电，我摸黑找到了手机，但没找到门。',
+    '食堂阿姨说「再等三分钟」，我等了二十分钟。',
+    '室友的呼噜属于非遗级别，我被绑架了一整晚，刚逃回来。',
+    '出门前发现只有一只袜子，另一只至今在逃。',
+    '在教学楼门口遇到任课老师，我们互相假装没看见，绕了两圈。',
+    '帮六个人带饭，六种口味不要香菜，我在楼下像个外卖中转站。',
+    '手机显示今日步数为 0，为了数据好看，我先绕操场走了两圈。',
+    '刚坐起来就低血糖，为了不在课上晕倒给老师添麻烦，我先去补充能量了。'
+  ];
+
   function fun() {
     const seg = 360 / FOOD_WHEEL.length;
     const stops = FOOD_WHEEL.map((f, i) =>
@@ -941,6 +952,30 @@
           </section>
         </div>
       </div>
+
+      <section class="card">
+        <div class="section-head">
+          <h2 class="section-title">更多小玩意</h2>
+          <span class="muted small">点一下，图个乐</span>
+        </div>
+        <div class="toy-grid">
+          <div class="toy">
+            <div class="toy-head"><span class="toy-emoji">🥱</span><b>早八生存指数</b></div>
+            <div class="toy-out" id="earlyOut"><b>—</b><small>看看你今天能不能活过早八</small></div>
+            <button class="btn ghost block sm" data-toy="early">测一下</button>
+          </div>
+          <div class="toy">
+            <div class="toy-head"><span class="toy-emoji">📝</span><b>请假理由生成器</b></div>
+            <div class="toy-out" id="reasonOut"><b>—</b><small>迟到被问起时，总得有个说法</small></div>
+            <button class="btn ghost block sm" data-toy="reason">换一条</button>
+          </div>
+          <div class="toy">
+            <div class="toy-head"><span class="toy-emoji">💘</span><b>本学期脱单概率</b></div>
+            <div class="toy-out" id="loveOut"><b>—</b><small>纯玄学，不负责售后</small></div>
+            <button class="btn ghost block sm" data-toy="love">算一算</button>
+          </div>
+        </div>
+      </section>
 
       <section class="card reward-card">
         <div class="reward-copy">
@@ -1015,6 +1050,43 @@
       gradeOut.className = 'grade-output show ' + (score >= 60 ? 'ok' : 'bad');
       gradeOut.innerHTML = `<b>${score}</b><small>${escapeHtml(comment)}</small>`;
     };
+
+    // 更多小玩意
+    const reveal = (el, html) => {
+      el.innerHTML = html;
+      el.classList.remove('pop');
+      void el.offsetWidth;
+      el.classList.add('pop');
+    };
+    app.querySelectorAll('[data-toy]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const kind = btn.dataset.toy;
+        if (kind === 'early') {
+          const n = 10 + Math.floor(Math.random() * 90);
+          let c;
+          if (n >= 88) c = '天选早八人。六点半自然醒，还能顺路背十个单词。';
+          else if (n >= 70) c = '勉强清醒。人到教室了，但脑子还在食堂排队。';
+          else if (n >= 50) c = '灵魂留在被窝，肉体负责签到。建议别坐前三排。';
+          else if (n >= 30) c = '你已经在「再睡五分钟」的死循环里了，快跑。';
+          else c = '建议直接放弃。睡好一点，别去教室互相折磨。';
+          reveal(app.querySelector('#earlyOut'), `<b>${n}</b><small>${escapeHtml(c)}</small>`);
+        }
+        if (kind === 'reason') {
+          const r = SKIP_REASONS[Math.floor(Math.random() * SKIP_REASONS.length)];
+          reveal(app.querySelector('#reasonOut'), `<b class="toy-text">${escapeHtml(r)}</b><small>老师信不信，全看你的演技</small>`);
+        }
+        if (kind === 'love') {
+          const n = Math.floor(Math.random() * 100);
+          let c;
+          if (n >= 85) c = '桃花开在图书馆三楼靠窗。建议换个座位，别再对着墙。';
+          else if (n >= 60) c = '有戏。先把「哈哈哈哈」改成「嗯，然后呢」。';
+          else if (n >= 35) c = '薛定谔的桃花：不主动，就一直是 0。';
+          else if (n >= 15) c = '你的另一半可能还在准备高考，别急。';
+          else c = '缘分暂未发货。先把这门课过了，明年再说。';
+          reveal(app.querySelector('#loveOut'), `<b>${n}%</b><small>${escapeHtml(c)}</small>`);
+        }
+      });
+    });
   }
 
   // ---------- helpers ----------
