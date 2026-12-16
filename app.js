@@ -1,4 +1,4 @@
-/* 双课刷题：电商数据仓库设计 + 数据库原理
+/* 期末续命站：电商数据仓库设计 + 数据库原理
  * 纯前端，无需服务器：打开 index.html 即可使用，数据保存在浏览器 localStorage。
  * 两门课程的答题记录、错题本、练习会话完全独立。
  */
@@ -202,9 +202,9 @@
     const title = document.querySelector('.brand-title');
     const sub = document.querySelector('.brand-sub');
     const logo = document.querySelector('.logo');
-    if (title) title.textContent = c ? c.name : '双课刷题';
+    if (title) title.textContent = c ? c.name : '期末续命站';
     if (sub) sub.textContent = c ? c.subtitle : '两门课程 · 独立进度';
-    if (logo) logo.textContent = c ? c.code : 'ST';
+    if (logo) logo.textContent = c ? c.code : '60';
     btnCourse.querySelector('b').textContent = c ? c.code : '课程';
     [...tabbar.querySelectorAll('button')].forEach(b => {
       const on = b.dataset.tab === route.name ||
@@ -225,9 +225,9 @@
   function courses() {
     app.innerHTML = `
       <section class="page-head">
-        <span class="eyebrow">双课刷题</span>
-        <h1>选择要练习的课程</h1>
-        <p>两门课程的题库、进度和错题本各自独立，切换后互不影响。</p>
+        <span class="eyebrow">期末续命站</span>
+        <h1>今天想续哪门课？</h1>
+        <p>两门课的题库、进度、错题本各管各的，互不打扰。选一门，开始续命。</p>
       </section>
       <div class="course-grid">
         ${COURSES.map(courseCard).join('')}
