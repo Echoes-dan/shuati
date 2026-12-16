@@ -621,12 +621,162 @@ main {
 .icon-btn:disabled { opacity: .35; cursor: not-allowed; }
 .icon-btn:disabled:hover { border-color: var(--line); }
 
+/* ============ 摸鱼一下 ============ */
+.fun-strip {
+  width: 100%; margin-top: 4px; cursor: pointer; text-align: left;
+  display: flex; align-items: center; gap: 14px;
+  padding: 15px 18px; border-radius: var(--radius);
+  border: 1px dashed color-mix(in srgb, var(--brand) 34%, var(--line));
+  background: linear-gradient(120deg,
+    color-mix(in srgb, var(--brand-soft) 76%, var(--card)),
+    color-mix(in srgb, var(--card) 92%, var(--brand-soft)));
+  color: var(--text); font: inherit; box-shadow: var(--shadow-xs);
+  transition: transform .18s var(--ease), border-color .18s var(--ease), box-shadow .18s var(--ease);
+}
+.fun-strip:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--brand) 62%, var(--line));
+  box-shadow: var(--shadow-sm);
+}
+.fun-strip:active { transform: translateY(0); }
+.fun-strip-emoji { font-size: 26px; line-height: 1; flex: none; }
+.fun-strip-copy { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
+.fun-strip-copy b { font-size: 14px; font-weight: 700; }
+.fun-strip-copy small { font-size: 12px; color: var(--muted); }
+.fun-strip-go {
+  flex: none; font-size: 17px; color: var(--brand);
+  transition: transform .18s var(--ease);
+}
+.fun-strip:hover .fun-strip-go { transform: translateX(3px); }
+
+.fun-layout {
+  display: grid; grid-template-columns: 1.15fr .85fr;
+  gap: 16px; align-items: start; margin-bottom: 16px;
+}
+.fun-layout .card { margin-bottom: 0; }
+.fun-side { display: grid; gap: 16px; }
+.fun-side .card { margin-bottom: 0; }
+
+/* 转盘 */
+.wheel-card { display: flex; flex-direction: column; }
+.wheel-box {
+  position: relative; margin: 18px auto 16px;
+  width: min(300px, 74vw); aspect-ratio: 1;
+  display: grid; place-items: center;
+}
+.wheel {
+  position: relative; width: 100%; height: 100%; border-radius: 50%;
+  box-shadow: 0 0 0 7px var(--card), 0 0 0 8px var(--line), var(--shadow);
+  transition: transform 3.8s cubic-bezier(.17, .67, .12, 1);
+  will-change: transform;
+}
+.wheel-label {
+  position: absolute; left: 50%; top: 50%;
+  width: 76px; height: 16px; line-height: 16px;
+  margin: -8px 0 0 -38px;
+  text-align: center; font-size: 11px; font-weight: 700; color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .35);
+  pointer-events: none; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
+  transition: transform .4s var(--ease);
+}
+.wheel-pointer {
+  position: absolute; top: -6px; left: 50%; transform: translateX(-50%);
+  width: 0; height: 0; z-index: 3;
+  border-left: 10px solid transparent; border-right: 10px solid transparent;
+  border-top: 20px solid var(--brand);
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .25));
+}
+.wheel-spin {
+  position: absolute; z-index: 4; width: 76px; height: 76px; border-radius: 50%;
+  border: 0; cursor: pointer; font: inherit; font-size: 15px; font-weight: 750; color: #fff;
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--brand) 70%, #fff), var(--brand) 62%);
+  box-shadow: 0 0 0 5px var(--card), 0 8px 20px color-mix(in srgb, var(--brand) 40%, transparent);
+  transition: transform .14s var(--ease), opacity .16s var(--ease);
+}
+.wheel-spin:hover { transform: scale(1.05); }
+.wheel-spin:active { transform: scale(.95); }
+.wheel-spin:disabled { opacity: .75; cursor: progress; }
+
+.wheel-result {
+  text-align: center; padding: 13px 16px; border-radius: var(--radius-sm);
+  background: var(--bg); border: 1px solid var(--line);
+  display: flex; flex-direction: column; gap: 4px;
+}
+.wheel-result b { font-size: 16px; font-weight: 750; color: var(--brand); }
+.wheel-result small { font-size: 12px; color: var(--muted); }
+.wheel-result.pop { animation: pop-in .42s var(--ease); }
+@keyframes pop-in {
+  0% { transform: scale(.94); opacity: .4; }
+  60% { transform: scale(1.02); opacity: 1; }
+  100% { transform: scale(1); }
+}
+
+/* 抽签 / 预测 */
+.fate-output, .grade-output {
+  display: flex; flex-direction: column; gap: 4px;
+  min-height: 74px; justify-content: center;
+  padding: 13px 15px; border-radius: var(--radius-sm);
+  background: var(--bg); border: 1px solid var(--line);
+  transition: color .2s var(--ease), background .2s var(--ease), border-color .2s var(--ease);
+}
+.fate-output b, .grade-output b { font-size: 20px; font-weight: 750; letter-spacing: -.01em; }
+.fate-output small, .grade-output small { font-size: 12px; color: var(--muted); line-height: 1.6; }
+.fate-output.show, .grade-output.show { animation: pop-in .4s var(--ease); }
+.fate-output.ok, .grade-output.ok { background: var(--ok-soft); border-color: transparent; color: var(--ok); }
+.fate-output.bad, .grade-output.bad { background: var(--bad-soft); border-color: transparent; color: var(--bad); }
+.fate-output.warn { background: var(--warn-soft); border-color: transparent; color: var(--warn); }
+
+/* 投喂卡片 */
+.reward-card {
+  display: grid; grid-template-columns: 1fr auto; gap: 26px;
+  align-items: center;
+  background:
+    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--brand-soft) 80%, transparent), transparent 62%),
+    var(--card);
+}
+.reward-copy h2 { margin: 10px 0 0; font-size: 19px; }
+.reward-lines { margin: 14px 0 0; padding: 0; list-style: none; display: grid; gap: 7px; }
+.reward-lines li {
+  position: relative; padding-left: 18px;
+  font-size: 12.5px; color: var(--text-2); line-height: 1.6;
+}
+.reward-lines li::before {
+  content: '🍵'; position: absolute; left: 0; top: 0; font-size: 11px; line-height: 1.9;
+}
+.reward-note {
+  margin: 14px 0 0; font-size: 11.5px; color: var(--muted);
+  padding-top: 12px; border-top: 1px dashed var(--line); line-height: 1.6;
+}
+.reward-qr { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.reward-qr img {
+  width: 196px; max-width: 100%; height: auto; display: block;
+  border-radius: 16px; background: #fff; padding: 8px;
+  border: 1px solid var(--line); box-shadow: var(--shadow-sm);
+}
+.reward-qr figcaption { font-size: 11.5px; color: var(--muted); }
+.reward-fallback { display: none; }
+.reward-qr.missing img { display: none; }
+.reward-qr.missing .reward-fallback {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  width: 196px; height: 196px; border-radius: 16px;
+  border: 1px dashed color-mix(in srgb, var(--brand) 42%, var(--line));
+  background: color-mix(in srgb, var(--brand-soft) 50%, var(--card));
+  text-align: center;
+}
+.reward-fallback span { font-size: 34px; line-height: 1; }
+.reward-fallback small { font-size: 11px; color: var(--muted); line-height: 1.6; }
+
 /* ============ 平板 ============ */
 @media (max-width: 900px) {
   .home-layout { grid-template-columns: 1fr; }
   .stats-layout { grid-template-columns: 1fr; }
   .check-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .grid.cols-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fun-layout { grid-template-columns: 1fr; }
+  .reward-card { gap: 20px; }
+  .reward-qr img { width: 172px; }
+  .reward-qr.missing .reward-fallback { width: 172px; height: 172px; }
 }
 
 /* ============ 手机 ============ */
@@ -661,7 +811,7 @@ main {
 
   .tabbar {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
-    display: grid; grid-template-columns: repeat(4, 1fr); gap: 0;
+    display: grid; grid-template-columns: repeat(5, 1fr); gap: 0;
     background: color-mix(in srgb, var(--card) 90%, transparent);
     backdrop-filter: saturate(1.7) blur(16px);
     -webkit-backdrop-filter: saturate(1.7) blur(16px);
@@ -706,6 +856,22 @@ main {
   }
   .toast { bottom: calc(92px + env(safe-area-inset-bottom)); }
   .list-item { padding: 12px 6px; }
+
+  .fun-strip { padding: 13px 14px; gap: 11px; border-radius: 14px; }
+  .fun-strip-emoji { font-size: 22px; }
+  .fun-strip-copy b { font-size: 13px; }
+  .fun-strip-copy small { font-size: 11.5px; }
+  .fun-layout { gap: 12px; }
+  .fun-side { gap: 12px; }
+  .wheel-box { width: min(272px, 76vw); margin: 14px auto 12px; }
+  .wheel-label { font-size: 10px; }
+  .wheel-spin { width: 68px; height: 68px; font-size: 14px; }
+  .reward-card { grid-template-columns: 1fr; gap: 16px; justify-items: center; }
+  .reward-copy { width: 100%; }
+  .reward-copy h2 { font-size: 17.5px; }
+  .reward-note { font-size: 11px; }
+  .reward-qr img, .reward-qr.missing .reward-fallback { width: 168px; }
+  .reward-qr.missing .reward-fallback { height: 168px; }
 }
 
 @media (max-width: 380px) {

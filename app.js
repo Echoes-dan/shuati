@@ -185,7 +185,7 @@
     const b = e.target.closest('button[data-tab]');
     if (!b) return;
     history.length = 0;
-    if (!cur()) { go('courses'); return; }
+    if (!cur() && b.dataset.tab !== 'fun') { go('courses'); return; }
     go(b.dataset.tab);
   });
   document.querySelector('.brand').addEventListener('click', () => go('courses'));
@@ -217,7 +217,7 @@
 
   function render() {
     renderChrome();
-    const views = { courses, home, practice, quiz, wrong, stats, wrongDetail, browse };
+    const views = { courses, home, practice, quiz, wrong, stats, wrongDetail, browse, fun };
     (views[route.name] || home)();
   }
 
@@ -348,6 +348,15 @@
           </div>
         </section>
       </div>
+
+      <button class="fun-strip" data-act="fun">
+        <span class="fun-strip-emoji">🎡</span>
+        <span class="fun-strip-copy">
+          <b>学累了？去摸鱼一下</b>
+          <small>今天吃什么大转盘 · 该不该翘课 · 期末成绩预测</small>
+        </span>
+        <span class="fun-strip-go">→</span>
+      </button>
     `;
 
     let selectedChapter = 'all';
@@ -370,6 +379,7 @@
       if (act === 'random') startSession({ mode: 'practice', title: `${c.name} · 随机练习`, order: 'random' });
       if (act === 'wrong') go('wrong');
       if (act === 'browse') go('browse', { chapter: 'all' });
+      if (act === 'fun') go('fun');
     }));
   }
 
@@ -852,6 +862,154 @@
     });
     if (!COURSES.some(c => c.id === s.lastCourse)) s.lastCourse = cur() ? cur().id : 'dw';
     return s;
+  }
+
+  // ---------- 摸鱼一下 ----------
+  const FOOD_WHEEL = [
+    { name: '食堂一楼', tip: '三块五的套餐，穷学生最后的体面。' },
+    { name: '食堂二楼', tip: '加两块钱多一勺肉，这波不亏。' },
+    { name: '麻辣香锅', tip: '吃完这顿，明天开始减肥（第 37 次宣言）。' },
+    { name: '黄焖鸡米饭', tip: '全国统一味道，闭眼点都不会错。' },
+    { name: '外卖凑单', tip: '起送差 3 块，最后点了 28。经典操作。' },
+    { name: '泡面加蛋', tip: '宿舍夜宵之王，配剧食用最佳。' },
+    { name: '兰州拉面', tip: '老板手一抖，牛肉薄如蝉翼。' },
+    { name: '减肥不吃', tip: '嘴上说不吃，最后点了杯奶茶。' }
+  ];
+  const WHEEL_COLORS = ['#f97316', '#f59e0b', '#22c55e', '#14b8a6', '#3b82f6', '#8b5cf6', '#ec4899', '#ef4444'];
+  const SKIP_VERDICTS = [
+    { k: 'bad', t: '翘！', d: '这节课的空调坏了，去了也是蒸桑拿。' },
+    { k: 'ok', t: '老实去上课', d: '老师今天心情不错，点名概率极高。别问，问就是经验。' },
+    { k: 'warn', t: '去，但带本书', d: '坐最后一排：眼睛在听课，脑袋在放假，最低成本出勤。' },
+    { k: 'ok', t: '必须去', d: '这节课会讲考试原题。你不去，隔壁床的会去。' },
+    { k: 'bad', t: '翘了睡回笼觉', d: '人生苦短，但补考更短，自己权衡。' },
+    { k: 'warn', t: '先去了再说', d: '点完名再溜，这叫战术性在场。' },
+    { k: 'ok', t: '去，还要坐前排', d: '让老师记住你的脸，期末多一丝慈悲。' },
+    { k: 'bad', t: '翘，去图书馆', d: '同样是自学，姿势好歹体面一点。' }
+  ];
+
+  function fun() {
+    const seg = 360 / FOOD_WHEEL.length;
+    const stops = FOOD_WHEEL.map((f, i) =>
+      `${WHEEL_COLORS[i % WHEEL_COLORS.length]} ${i * seg}deg ${(i + 1) * seg}deg`).join(', ');
+    const labels = FOOD_WHEEL.map((f, i) => {
+      const a = i * seg + seg / 2;
+      return `<span class="wheel-label" style="transform: rotate(${a}deg) translateY(-92px) rotate(${-a}deg)">${escapeHtml(f.name)}</span>`;
+    }).join('');
+
+    app.innerHTML = `
+      <div class="page-subhead">
+        <h1>摸鱼一下 🐟</h1>
+        <span class="badge">彩蛋 · 与考试无关</span>
+      </div>
+      <p class="muted small" style="margin:0 0 14px">学到头秃的时候来转一转。命运不一定给你答案，但至少能决定今天吃什么。</p>
+
+      <div class="fun-layout">
+        <section class="card wheel-card">
+          <div class="section-head">
+            <h2 class="section-title">今天吃什么</h2>
+            <span class="muted small">选择困难症福音</span>
+          </div>
+          <div class="wheel-box">
+            <div class="wheel" id="wheel" style="background: conic-gradient(${stops})">${labels}</div>
+            <div class="wheel-pointer"></div>
+            <button class="wheel-spin" id="spin">开转</button>
+          </div>
+          <div class="wheel-result" id="wheelResult">
+            <b>还没转呢</b>
+            <small>点中间那颗按钮，把午饭交给天意</small>
+          </div>
+        </section>
+
+        <div class="fun-side">
+          <section class="card">
+            <div class="section-head"><h2 class="section-title">该不该翘课</h2></div>
+            <p class="muted small" style="margin:0 0 12px">纠结的时候，让玄学替你做决定。</p>
+            <div class="fate-output" id="fateOut"><b>还在犹豫？</b><small>点一下，听天由命</small></div>
+            <button class="btn ghost block sm" id="fateBtn" style="margin-top:12px">抽个签</button>
+          </section>
+
+          <section class="card">
+            <div class="section-head"><h2 class="section-title">期末成绩预测</h2></div>
+            <p class="muted small" style="margin:0 0 12px">基于玄学，以及一点点统计学（并没有）。</p>
+            <div class="grade-output" id="gradeOut"><b>—</b><small>点一下，提前体验查分的心跳</small></div>
+            <button class="btn ghost block sm" id="gradeBtn" style="margin-top:12px">预测我的期末</button>
+          </section>
+        </div>
+      </div>
+
+      <section class="card reward-card">
+        <div class="reward-copy">
+          <span class="badge">投喂作者</span>
+          <h2>请我喝杯奶茶 🧋</h2>
+          <p class="muted small" style="margin:8px 0 0">刷题刷到怀疑人生？请我喝一杯，我替你分担一半的报错（另一半还得你自己扛）。</p>
+          <ul class="reward-lines">
+            <li>本站永久免费，但作者的电费和发量不是。</li>
+            <li>打赏不退，知识也不退。</li>
+            <li>1 分是爱，0 元是缘，扫码是缘上加爱。</li>
+          </ul>
+          <p class="reward-note">本码仅用于投喂作者：不卖答案、不卖成绩、不卖保研名额（真的没有）。</p>
+        </div>
+        <figure class="reward-qr">
+          <img src="assets/reward-qr.png" alt="微信收款码" onerror="this.closest('.reward-qr').classList.add('missing')" />
+          <div class="reward-fallback"><span>🧋</span><small>把收款码图片保存为<br>assets/reward-qr.png</small></div>
+          <figcaption>微信扫码 · 金额随意</figcaption>
+        </figure>
+      </section>
+    `;
+
+    // 转盘
+    const wheel = app.querySelector('#wheel');
+    const resultEl = app.querySelector('#wheelResult');
+    const spinBtn = app.querySelector('#spin');
+    let angle = 0, spinning = false;
+    spinBtn.onclick = () => {
+      if (spinning) return;
+      spinning = true;
+      spinBtn.disabled = true;
+      resultEl.innerHTML = '<b>转起来了…</b><small>命运的锅盖正在揭开</small>';
+      const i = Math.floor(Math.random() * FOOD_WHEEL.length);
+      const jitter = (Math.random() - 0.5) * (seg - 18);
+      const desired = ((360 - (i * seg + seg / 2) + jitter) % 360 + 360) % 360;
+      const target = angle + 1440 + ((desired - (angle % 360)) + 360) % 360;
+      angle = target;
+      wheel.style.transform = `rotate(${angle}deg)`;
+      setTimeout(() => {
+        spinning = false;
+        spinBtn.disabled = false;
+        const w = ((angle % 360) + 360) % 360;
+        app.querySelectorAll('.wheel-label').forEach((el, idx) => {
+          const a = idx * seg + seg / 2;
+          el.style.transform = `rotate(${a}deg) translateY(-92px) rotate(${-a}deg) rotate(${-w}deg)`;
+        });
+        const f = FOOD_WHEEL[i];
+        resultEl.innerHTML = `<b>${escapeHtml(f.name)}</b><small>${escapeHtml(f.tip)}</small>`;
+        resultEl.classList.remove('pop');
+        void resultEl.offsetWidth;
+        resultEl.classList.add('pop');
+      }, 3900);
+    };
+
+    // 该不该翘课
+    const fateOut = app.querySelector('#fateOut');
+    app.querySelector('#fateBtn').onclick = () => {
+      const v = SKIP_VERDICTS[Math.floor(Math.random() * SKIP_VERDICTS.length)];
+      fateOut.className = 'fate-output show ' + v.k;
+      fateOut.innerHTML = `<b>${escapeHtml(v.t)}</b><small>${escapeHtml(v.d)}</small>`;
+    };
+
+    // 期末成绩预测
+    const gradeOut = app.querySelector('#gradeOut');
+    app.querySelector('#gradeBtn').onclick = () => {
+      const score = 40 + Math.floor(Math.random() * 60);
+      let comment;
+      if (score >= 95) comment = '这不是复习的功劳，是老师手抖。';
+      else if (score >= 85) comment = '稳了。别在群里炫耀，容易招来阴阳。';
+      else if (score >= 75) comment = '及格线上漂移，属于「能睡着但睡不踏实」。';
+      else if (score >= 60) comment = '六十分万岁，多一分浪费。';
+      else comment = '补考见。别忘带身份证，和一点尊严。';
+      gradeOut.className = 'grade-output show ' + (score >= 60 ? 'ok' : 'bad');
+      gradeOut.innerHTML = `<b>${score}</b><small>${escapeHtml(comment)}</small>`;
+    };
   }
 
   // ---------- helpers ----------
