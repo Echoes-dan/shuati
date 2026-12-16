@@ -623,31 +623,62 @@ main {
 
 /* ============ 摸鱼一下 ============ */
 .fun-strip {
-  width: 100%; margin-top: 4px; cursor: pointer; text-align: left;
-  display: flex; align-items: center; gap: 14px;
-  padding: 15px 18px; border-radius: var(--radius);
-  border: 1px dashed color-mix(in srgb, var(--brand) 34%, var(--line));
-  background: linear-gradient(120deg,
-    color-mix(in srgb, var(--brand-soft) 76%, var(--card)),
-    color-mix(in srgb, var(--card) 92%, var(--brand-soft)));
+  width: 100%; margin: 4px 0 18px; cursor: pointer; text-align: left;
+  display: flex; align-items: center; gap: 16px;
+  padding: 16px 20px; border-radius: var(--radius);
+  border: 1px dashed color-mix(in srgb, var(--brand) 42%, var(--line));
+  background:
+    radial-gradient(120% 180% at 0% 0%, color-mix(in srgb, var(--brand-soft) 92%, transparent), transparent 60%),
+    linear-gradient(120deg,
+      color-mix(in srgb, var(--brand-soft) 70%, var(--card)),
+      color-mix(in srgb, var(--card) 94%, var(--brand-soft)));
   color: var(--text); font: inherit; box-shadow: var(--shadow-xs);
   transition: transform .18s var(--ease), border-color .18s var(--ease), box-shadow .18s var(--ease);
 }
 .fun-strip:hover {
   transform: translateY(-2px);
-  border-color: color-mix(in srgb, var(--brand) 62%, var(--line));
+  border-color: color-mix(in srgb, var(--brand) 66%, var(--line));
   box-shadow: var(--shadow-sm);
 }
 .fun-strip:active { transform: translateY(0); }
-.fun-strip-emoji { font-size: 26px; line-height: 1; flex: none; }
-.fun-strip-copy { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
-.fun-strip-copy b { font-size: 14px; font-weight: 700; }
-.fun-strip-copy small { font-size: 12px; color: var(--muted); }
-.fun-strip-go {
-  flex: none; font-size: 17px; color: var(--brand);
-  transition: transform .18s var(--ease);
+.fun-strip-emoji {
+  flex: none; width: 46px; height: 46px; display: grid; place-items: center;
+  font-size: 24px; line-height: 1; border-radius: 14px;
+  background: color-mix(in srgb, var(--brand) 14%, var(--card));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 22%, transparent);
 }
-.fun-strip:hover .fun-strip-go { transform: translateX(3px); }
+.fun-strip-copy { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
+.fun-strip-copy b {
+  font-size: 14.5px; font-weight: 750; letter-spacing: -.01em;
+  display: flex; align-items: center; gap: 8px;
+}
+.fun-strip-badge {
+  font-size: 10px; font-weight: 700; letter-spacing: .04em;
+  padding: 2px 7px; border-radius: 999px;
+  color: #fff; background: var(--brand);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--brand) 40%, transparent);
+}
+.fun-strip-games { display: flex; flex-wrap: wrap; gap: 6px; }
+.fun-strip-games em {
+  font-style: normal; font-size: 11.5px; line-height: 1;
+  padding: 5px 10px; border-radius: 999px;
+  color: var(--text-2);
+  background: color-mix(in srgb, var(--card) 72%, var(--brand-soft));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand) 16%, var(--line));
+}
+.fun-strip-copy small { font-size: 11.5px; color: var(--muted); }
+.fun-strip-go {
+  flex: none; font-size: 12.5px; font-weight: 700; line-height: 1;
+  padding: 10px 15px; border-radius: 999px;
+  color: #fff; background: var(--brand);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--brand) 34%, transparent);
+  transition: transform .18s var(--ease), box-shadow .18s var(--ease);
+  white-space: nowrap;
+}
+.fun-strip:hover .fun-strip-go {
+  transform: translateX(2px);
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--brand) 44%, transparent);
+}
 
 .fun-layout {
   display: grid; grid-template-columns: 1.15fr .85fr;
@@ -857,10 +888,13 @@ main {
   .toast { bottom: calc(92px + env(safe-area-inset-bottom)); }
   .list-item { padding: 12px 6px; }
 
-  .fun-strip { padding: 13px 14px; gap: 11px; border-radius: 14px; }
-  .fun-strip-emoji { font-size: 22px; }
-  .fun-strip-copy b { font-size: 13px; }
-  .fun-strip-copy small { font-size: 11.5px; }
+  .fun-strip { padding: 13px 14px; gap: 11px; border-radius: 14px; margin-bottom: 14px; }
+  .fun-strip-emoji { width: 40px; height: 40px; font-size: 20px; border-radius: 12px; }
+  .fun-strip-copy { gap: 5px; }
+  .fun-strip-copy b { font-size: 13.5px; }
+  .fun-strip-copy small { font-size: 11px; }
+  .fun-strip-games em { font-size: 10.5px; padding: 4px 8px; }
+  .fun-strip-go { font-size: 11.5px; padding: 9px 12px; }
   .fun-layout { gap: 12px; }
   .fun-side { gap: 12px; }
   .wheel-box { width: min(272px, 76vw); margin: 14px auto 12px; }

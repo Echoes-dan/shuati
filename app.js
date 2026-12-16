@@ -319,6 +319,20 @@
         </div>
       </div>
 
+      <button class="fun-strip" data-act="fun">
+        <span class="fun-strip-emoji">🎡</span>
+        <span class="fun-strip-copy">
+          <b>摸鱼专区 <span class="fun-strip-badge">彩蛋</span></b>
+          <span class="fun-strip-games">
+            <em>今天吃什么大转盘</em>
+            <em>该不该翘课</em>
+            <em>期末成绩预测</em>
+          </span>
+          <small>刷累了进来转一把，不耽误（太多）学习</small>
+        </span>
+        <span class="fun-strip-go">去摸鱼 →</span>
+      </button>
+
       <div class="home-layout">
         <section class="home-actions">
           <div class="section-head">
@@ -348,15 +362,6 @@
           </div>
         </section>
       </div>
-
-      <button class="fun-strip" data-act="fun">
-        <span class="fun-strip-emoji">🎡</span>
-        <span class="fun-strip-copy">
-          <b>学累了？去摸鱼一下</b>
-          <small>今天吃什么大转盘 · 该不该翘课 · 期末成绩预测</small>
-        </span>
-        <span class="fun-strip-go">→</span>
-      </button>
     `;
 
     let selectedChapter = 'all';
