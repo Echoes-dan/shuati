@@ -1,5 +1,6 @@
-/* 电商数据仓库设计 · 刷题应用
+/* 双课刷题：电商数据仓库设计 + 数据库原理
  * 纯前端，无需服务器：打开 index.html 即可使用，数据保存在浏览器 localStorage。
+ * 两门课程的答题记录、错题本、练习会话完全独立。
  */
 (function () {
   'use strict';
@@ -8,32 +9,79 @@
   const app = document.getElementById('app');
   const tabbar = document.getElementById('tabbar');
   const btnBack = document.getElementById('btnBack');
+  const btnCourse = document.getElementById('btnCourse');
 
-  const TYPE_LABEL = { single: '单选题', multiple: '多选题', fill: '填空题', short: '简答题', discuss: '讨论题' };
-  const CHAPTER_NAME = {};
-  QUESTIONS.forEach(q => { if (!CHAPTER_NAME[q.chapter]) CHAPTER_NAME[q.chapter] = KNOWLEDGE[q.chapter] ? KNOWLEDGE[q.chapter].title : `第${q.chapter}章`; });
+  const TYPE_LABEL = {
+    single: '单选题', multiple: '多选题', judge: '判断题', fill: '填空题',
+    short: '简答题', comprehensive: '综合题', design: '设计题', discuss: '讨论题'
+  };
+  const TYPE_ORDER = ['single', 'multiple', 'judge', 'fill', 'short', 'comprehensive', 'design', 'discuss'];
+  const SUBJECTIVE = new Set(['short', 'comprehensive', 'design', 'discuss']);
+
+  const DW_CHAPTERS = {};
+  Object.entries(KNOWLEDGE).forEach(([k, v]) => { DW_CHAPTERS[k] = v.title; });
+
+  const COURSES = [
+    {
+      id: 'dw', code: 'DW', name: '电商数据仓库设计', subtitle: '大数据 · Spark · 数据仓库',
+      desc: '大数据概念、Spark 运行架构与 RDD、Spark SQL、Streaming 与综合案例。',
+      chapters: DW_CHAPTERS, questions: QUESTIONS, knowledge: KNOWLEDGE, reference: REFERENCE
+    },
+    {
+      id: 'db', code: 'DB', name: '数据库原理', subtitle: '关系模型 · SQL · 事务与设计',
+      desc: '绪论、关系模型、SQL、安全性、关系数据理论、数据库设计与事务并发。',
+      chapters: DB_CHAPTERS, questions: DB_QUESTIONS, knowledge: DB_KNOWLEDGE, reference: DB_REFERENCE
+    }
+  ];
 
   // ---------- state ----------
+  const defaultCourseState = () => ({ answers: {}, wrong: {}, session: null });
   const defaultState = () => ({
-    answers: {},        // qid -> { correct: bool, given: string, ts: number }
-    wrong: {},          // qid -> { count, lastTs, resolved: bool }
     settings: { instant: true, autoNext: false, theme: 'light', order: 'seq' },
-    session: null,      // { mode, ids, index, results }
+    lastCourse: null,
+    courses: {}
   });
   let state = load();
 
   function load() {
-    try {
-      const raw = localStorage.getItem(STORE_KEY);
-      if (!raw) return defaultState();
-      return Object.assign(defaultState(), JSON.parse(raw));
-    } catch (e) { return defaultState(); }
+    let raw = null;
+    try { raw = localStorage.getItem(STORE_KEY); } catch (e) { /* ignore */ }
+    if (!raw) return defaultState();
+    let data;
+    try { data = JSON.parse(raw); } catch (e) { return defaultState(); }
+    const s = defaultState();
+    s.settings = Object.assign(s.settings, data.settings || {});
+    if (data.courses) {
+      s.courses = data.courses;
+      s.lastCourse = data.lastCourse || null;
+    } else {
+      // 兼容旧版单课程数据：整份记录归属到“电商数据仓库设计”
+      s.courses = { dw: { answers: data.answers || {}, wrong: data.wrong || {}, session: data.session || null } };
+      s.lastCourse = (data.answers && Object.keys(data.answers).length) || data.wrong || data.session ? 'dw' : null;
+    }
+    Object.values(s.courses).forEach(c => {
+      c.answers = c.answers || {};
+      c.wrong = c.wrong || {};
+      c.session = c.session || null;
+    });
+    if (!COURSES.some(c => c.id === s.lastCourse)) s.lastCourse = null;
+    return s;
   }
   function save() {
     try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
     renderChrome();
   }
-  function qById(id) { return QUESTIONS.find(q => q.id === id); }
+  function cur() { return COURSES.find(c => c.id === state.lastCourse) || null; }
+  function cs() {
+    const c = cur();
+    if (!c) return null;
+    if (!state.courses[c.id]) state.courses[c.id] = defaultCourseState();
+    return state.courses[c.id];
+  }
+  function qById(id) {
+    const c = cur();
+    return c ? c.questions.find(q => q.id === id) : null;
+  }
 
   // ---------- answer checking ----------
   function normalize(s) {
@@ -41,6 +89,7 @@
       .replace(/[\s，。,.、；;：:！!？?（）()【】\[\]“”"'‘’]/g, '');
   }
   function checkAnswer(q, given) {
+    if (q.type === 'judge') return given === q.answer;
     if (q.type === 'single') return given === q.answer;
     if (q.type === 'multiple') {
       const a = given.split('').filter(Boolean).sort().join('');
@@ -50,7 +99,6 @@
       const target = normalize(q.answer);
       const g = normalize(given);
       if (!g) return false;
-      // 允许多个可接受写法：英文答案也接受中文全称等常见写法
       const accepted = [target];
       if (target === 'executor') accepted.push(normalize('执行器'));
       if (target === '弹性分布式数据集') accepted.push(normalize('弹性分布式数据集合'), normalize('resilient distributed dataset'), 'rdd');
@@ -62,14 +110,15 @@
   // ---------- session helpers ----------
   function filteredQuestions(opts) {
     opts = opts || {};
-    let list = QUESTIONS.slice();
+    const c = cur();
+    if (!c) return [];
+    let list = c.questions.slice();
     if (opts.chapter && opts.chapter !== 'all') list = list.filter(q => q.chapter === opts.chapter);
     if (opts.types && opts.types.length) list = list.filter(q => opts.types.includes(q.type));
-    if (opts.onlyWrong) list = list.filter(q => state.wrong[q.id]);
+    if (opts.onlyWrong) list = list.filter(q => cs().wrong[q.id]);
     if (opts.order === 'random') list = shuffle(list);
     return list;
   }
-
   function shuffle(arr) {
     const a = arr.slice();
     for (let i = a.length - 1; i > 0; i--) {
@@ -78,8 +127,9 @@
     }
     return a;
   }
-
   function startSession(opts) {
+    const S = cs();
+    if (!S) { go('courses'); return; }
     let ids;
     if (opts.ids) ids = opts.ids.slice();
     else {
@@ -87,24 +137,24 @@
       if (!list.length) { toast('没有符合条件的题目'); return; }
       ids = list.map(q => q.id);
     }
-    state.session = { mode: opts.mode || 'practice', title: opts.title || '刷题', ids, index: 0, results: {}, answers: {} };
+    S.session = { mode: opts.mode || 'practice', title: opts.title || '刷题', ids, index: 0, results: {}, answers: {} };
     save();
     go('quiz');
   }
-
   function recordAnswer(q, correct, given) {
-    state.answers[q.id] = { correct, given: typeof given === 'string' ? given : JSON.stringify(given), ts: Date.now() };
+    const S = cs();
+    S.answers[q.id] = { correct, given: typeof given === 'string' ? given : JSON.stringify(given), ts: Date.now() };
     if (correct === false) {
-      const w = state.wrong[q.id] || { count: 0 };
-      state.wrong[q.id] = { count: w.count + 1, lastTs: Date.now(), resolved: false };
-    } else if (correct === true && state.wrong[q.id]) {
-      state.wrong[q.id].resolved = true;
+      const w = S.wrong[q.id] || { count: 0 };
+      S.wrong[q.id] = { count: w.count + 1, lastTs: Date.now(), resolved: false };
+    } else if (correct === true && S.wrong[q.id]) {
+      S.wrong[q.id].resolved = true;
     }
-    if (state.session) state.session.results[q.id] = correct;
+    if (S.session) S.session.results[q.id] = correct;
   }
 
   // ---------- routing ----------
-  let route = { name: 'home' };
+  let route = { name: cur() ? 'home' : 'courses' };
   const history = [];
   function go(name, params) {
     if (route.name !== name) history.push(route);
@@ -115,14 +165,19 @@
     window.scrollTo({ top: 0 });
   }
   function back() {
-    if (state.session && route.name === 'quiz' && !confirmLeave()) return;
-    route = history.pop() || { name: 'home' };
+    route = history.pop() || { name: cur() ? 'home' : 'courses' };
     btnBack.hidden = history.length === 0;
     render();
   }
-  function confirmLeave() {
-    // 刷题中途返回：保留会话即可，无需确认
-    return true;
+  function selectCourse(id, target) {
+    if (!state.courses[id]) state.courses[id] = defaultCourseState();
+    state.lastCourse = id;
+    save();
+    history.length = 0;
+    route = { name: 'home' };
+    btnBack.hidden = true;
+    render();
+    window.scrollTo({ top: 0 });
   }
 
   btnBack.addEventListener('click', back);
@@ -130,8 +185,11 @@
     const b = e.target.closest('button[data-tab]');
     if (!b) return;
     history.length = 0;
+    if (!cur()) { go('courses'); return; }
     go(b.dataset.tab);
   });
+  document.querySelector('.brand').addEventListener('click', () => go('courses'));
+  btnCourse.addEventListener('click', () => go('courses'));
   document.getElementById('btnTheme').addEventListener('click', () => {
     state.settings.theme = state.settings.theme === 'dark' ? 'light' : 'dark';
     save(); render();
@@ -139,35 +197,123 @@
 
   function renderChrome() {
     document.documentElement.dataset.theme = state.settings.theme;
+    const c = cur();
+    document.documentElement.dataset.course = c ? c.id : '';
+    const title = document.querySelector('.brand-title');
+    const sub = document.querySelector('.brand-sub');
+    const logo = document.querySelector('.logo');
+    if (title) title.textContent = c ? c.name : '双课刷题';
+    if (sub) sub.textContent = c ? c.subtitle : '两门课程 · 独立进度';
+    if (logo) logo.textContent = c ? c.code : 'ST';
+    btnCourse.querySelector('b').textContent = c ? c.code : '课程';
     [...tabbar.querySelectorAll('button')].forEach(b => {
-      b.classList.toggle('active', b.dataset.tab === route.name || (b.dataset.tab === 'practice' && route.name === 'quiz'));
+      const on = b.dataset.tab === route.name ||
+        (b.dataset.tab === 'practice' && route.name === 'quiz') ||
+        (b.dataset.tab === 'browse' && route.name === 'browse');
+      b.classList.toggle('active', on);
     });
     document.getElementById('btnTheme').textContent = state.settings.theme === 'dark' ? '☀' : '◐';
   }
 
   function render() {
     renderChrome();
-    const views = { home, practice, quiz, wrong, stats, wrongDetail, browse };
+    const views = { courses, home, practice, quiz, wrong, stats, wrongDetail, browse };
     (views[route.name] || home)();
   }
 
-  // ---------- views ----------
+  // ---------- 课程选择 ----------
+  function courses() {
+    app.innerHTML = `
+      <section class="page-head">
+        <span class="eyebrow">双课刷题</span>
+        <h1>选择要练习的课程</h1>
+        <p>两门课程的题库、进度和错题本各自独立，切换后互不影响。</p>
+      </section>
+      <div class="course-grid">
+        ${COURSES.map(courseCard).join('')}
+      </div>
+      <p class="muted small center" style="margin-top:6px">答题记录保存在本机浏览器，可在“统计”里导出备份。</p>
+    `;
+    app.querySelectorAll('.course-card').forEach(card => {
+      const id = card.dataset.id;
+      card.querySelector('[data-act="enter"]').onclick = () => selectCourse(id);
+      card.querySelector('[data-act="browse"]').onclick = () => { selectCourse(id); go('browse', { chapter: 'all' }); };
+      card.addEventListener('click', e => {
+        if (e.target.closest('button')) return;
+        selectCourse(id);
+      });
+    });
+  }
+
+  function courseCard(c) {
+    const S = state.courses[c.id] || { answers: {}, wrong: {} };
+    const answers = S.answers || {};
+    const answered = Object.keys(answers).length;
+    const total = c.questions.length;
+    const right = Object.values(answers).filter(a => a.correct === true).length;
+    const acc = answered ? Math.round(right / answered * 100) : 0;
+    const wrong = Object.keys(S.wrong || {}).length;
+    const pct = total ? Math.round(answered / total * 100) : 0;
+    const counts = {};
+    c.questions.forEach(q => { counts[q.type] = (counts[q.type] || 0) + 1; });
+    const mix = TYPE_ORDER.filter(t => counts[t]).map(t => `<span>${TYPE_LABEL[t]} ${counts[t]}</span>`).join('');
+    return `
+      <article class="course-card" data-id="${c.id}" data-course="${c.id}" tabindex="0">
+        <div class="course-top">
+          <span class="course-logo">${c.code}</span>
+          <div class="course-name">
+            <h2>${escapeHtml(c.name)}</h2>
+            <p>${escapeHtml(c.desc)}</p>
+          </div>
+          <span class="badge gray">${total} 题</span>
+        </div>
+        <div class="course-mix">${mix}</div>
+        <div class="course-progress">
+          <div class="course-progress-head"><span>学习进度</span><b>${pct}%</b></div>
+          <div class="bar"><i style="width:${pct}%"></i></div>
+        </div>
+        <div class="course-stats">
+          <div><b>${answered}</b><small>已做</small></div>
+          <div><b>${answered ? acc + '%' : '—'}</b><small>正确率</small></div>
+          <div><b>${wrong}</b><small>错题</small></div>
+        </div>
+        <div class="course-actions">
+          <button class="btn" data-act="enter">进入课程</button>
+          <button class="btn outline" data-act="browse">浏览题库</button>
+        </div>
+      </article>`;
+  }
+
+  // ---------- 课程首页 ----------
   function home() {
-    const answered = Object.keys(state.answers).length;
-    const correct = Object.values(state.answers).filter(a => a.correct === true).length;
-    const wrongCount = Object.keys(state.wrong).length;
-    const pct = QUESTIONS.length ? Math.round(answered / QUESTIONS.length * 100) : 0;
+    const c = cur();
+    if (!c) { courses(); return; }
+    const S = cs();
+    const total = c.questions.length;
+    const answered = Object.keys(S.answers).length;
+    const correct = Object.values(S.answers).filter(a => a.correct === true).length;
+    const wrongCount = Object.entries(S.wrong).filter(([, w]) => !w.resolved).length;
+    const wrongAll = Object.keys(S.wrong).length;
+    const pct = total ? Math.round(answered / total * 100) : 0;
+    const chapters = Object.entries(c.chapters).map(([key, name]) => ({
+      key, name, count: c.questions.filter(q => q.chapter === key).length
+    })).filter(x => x.count > 0);
+
     app.innerHTML = `
       <div class="card hero">
+        <div class="hero-top">
+          <span class="hero-tag">${c.code} · 当前课程</span>
+          <button class="hero-switch" id="switchCourse">切换课程</button>
+        </div>
         <div class="hero-row">
           <div class="progress-ring" style="--p:${pct}"><div>${pct}%</div></div>
           <div style="min-width:0; flex:1">
             <h1>今天也来刷几题</h1>
-            <p>共 ${QUESTIONS.length} 题 · 错题 ${wrongCount} 题待巩固</p>
+            <p>${escapeHtml(c.name)} · 共 ${total} 题 · 错题 ${wrongCount} 题待巩固</p>
             <div class="hero-stats">
               <div class="hero-stat"><b>${answered}</b><small>已做</small></div>
               <div class="hero-stat"><b>${answered ? Math.round(correct / answered * 100) : 0}%</b><small>正确率</small></div>
-              <div class="hero-stat"><b>${wrongCount}</b><small>错题</small></div>
+              <div class="hero-stat"><b>${wrongAll}</b><small>错题</small></div>
             </div>
           </div>
         </div>
@@ -180,7 +326,7 @@
             <span class="muted small">挑一种方式进入练习</span>
           </div>
           <div class="grid cols-2">
-            <button class="menu-btn" data-act="quick"><span class="icon-wrap">⚡</span><b>顺序刷题</b><small>按题型 / 章节顺序</small></button>
+            <button class="menu-btn" data-act="quick"><span class="icon-wrap">⚡</span><b>顺序刷题</b><small>按章节与题型顺序</small></button>
             <button class="menu-btn" data-act="random"><span class="icon-wrap">🎲</span><b>随机练习</b><small>打乱顺序抽查</small></button>
             <button class="menu-btn" data-act="wrong"><span class="icon-wrap">🔁</span><b>错题重刷</b><small>只做错过的题</small></button>
             <button class="menu-btn" data-act="browse"><span class="icon-wrap">📖</span><b>浏览题库</b><small>按章节看题</small></button>
@@ -193,8 +339,8 @@
           </div>
           <p class="muted small" style="margin:0 0 12px">选择题库范围，然后开始或查看题目。</p>
           <div class="chips" id="chapterChips">
-            <button class="chip active" data-chapter="all">全部 ${QUESTIONS.length}</button>
-            ${Object.entries(CHAPTER_NAME).map(([c, n]) => `<button class="chip" data-chapter="${c}">${n.replace(/^第/, '')} ${QUESTIONS.filter(q => q.chapter === c).length}</button>`).join('')}
+            <button class="chip active" data-chapter="all">全部 ${total}</button>
+            ${chapters.map(x => `<button class="chip" data-chapter="${x.key}">${escapeHtml(x.name.replace(/^第/, ''))} ${x.count}</button>`).join('')}
           </div>
           <div class="row wrap" style="margin-top:16px">
             <button class="btn" id="startChapter">开始刷题</button>
@@ -203,33 +349,45 @@
         </section>
       </div>
     `;
+
     let selectedChapter = 'all';
+    app.querySelector('#switchCourse').onclick = () => go('courses');
     app.querySelector('#chapterChips').addEventListener('click', e => {
-      const c = e.target.closest('.chip'); if (!c) return;
-      selectedChapter = c.dataset.chapter;
-      app.querySelectorAll('#chapterChips .chip').forEach(x => x.classList.toggle('active', x === c));
+      const chip = e.target.closest('.chip'); if (!chip) return;
+      selectedChapter = chip.dataset.chapter;
+      app.querySelectorAll('#chapterChips .chip').forEach(x => x.classList.toggle('active', x === chip));
     });
-    app.querySelector('#startChapter').onclick = () => startSession({ mode: 'practice', chapter: selectedChapter, title: selectedChapter === 'all' ? '全部章节' : CHAPTER_NAME[selectedChapter], order: 'seq' });
+    app.querySelector('#startChapter').onclick = () => startSession({
+      mode: 'practice', chapter: selectedChapter,
+      title: selectedChapter === 'all' ? `${c.name} · 全部章节` : c.chapters[selectedChapter],
+      order: 'seq'
+    });
     app.querySelector('#browseChapter').onclick = () => go('browse', { chapter: selectedChapter });
 
     app.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => {
       const act = b.dataset.act;
-      if (act === 'quick') startSession({ mode: 'practice', title: '顺序刷题', order: 'seq' });
-      if (act === 'random') startSession({ mode: 'practice', title: '随机练习', order: 'random' });
+      if (act === 'quick') startSession({ mode: 'practice', title: `${c.name} · 顺序刷题`, order: 'seq' });
+      if (act === 'random') startSession({ mode: 'practice', title: `${c.name} · 随机练习`, order: 'random' });
       if (act === 'wrong') go('wrong');
       if (act === 'browse') go('browse', { chapter: 'all' });
     }));
   }
 
+  // ---------- 自由练习 ----------
   function practice() {
-    // 保留上次会话入口
-    const s = state.session;
+    const c = cur();
+    if (!c) { courses(); return; }
+    const S = cs();
+    const present = TYPE_ORDER.filter(t => c.questions.some(q => q.type === t));
+    const counts = {};
+    c.questions.forEach(q => { counts[q.type] = (counts[q.type] || 0) + 1; });
+    const s = S.session;
     app.innerHTML = `
       <div class="card">
-        <h2>自由练习</h2>
+        <h2>自由练习 · ${escapeHtml(c.name)}</h2>
         <p class="muted small">选择题型后开始，答题即时判分，错题自动进入错题本。</p>
         <div class="chips" id="typeChips">
-          ${['single', 'multiple', 'fill', 'short', 'discuss'].map(t => `<button class="chip ${t === 'single' ? 'active' : ''}" data-type="${t}">${TYPE_LABEL[t]}</button>`).join('')}
+          ${present.map((t, i) => `<button class="chip ${i === 0 ? 'active' : ''}" data-type="${t}">${TYPE_LABEL[t]} ${counts[t]}</button>`).join('')}
         </div>
         <div class="row wrap" style="margin-top:12px">
           <button class="btn" id="startTypes">开始</button>
@@ -238,31 +396,38 @@
       </div>
       ${s ? `
       <div class="card">
-        <div class="row between"><b>继续上次练习</b><span class="badge gray">${s.title}</span></div>
+        <div class="row between"><b>继续上次练习</b><span class="badge gray">${escapeHtml(s.title || '')}</span></div>
         <p class="muted small">进度 ${s.index + 1} / ${s.ids.length}</p>
         <button class="btn block" id="resume">继续</button>
       </div>` : ''}
     `;
-    let selected = new Set(['single']);
+    const selected = new Set([present[0]]);
     app.querySelector('#typeChips').addEventListener('click', e => {
-      const c = e.target.closest('.chip'); if (!c) return;
-      const t = c.dataset.type;
-      if (selected.has(t)) { selected.delete(t); c.classList.remove('active'); }
-      else { selected.add(t); c.classList.add('active'); }
+      const chip = e.target.closest('.chip'); if (!chip) return;
+      const t = chip.dataset.type;
+      if (selected.has(t)) { selected.delete(t); chip.classList.remove('active'); }
+      else { selected.add(t); chip.classList.add('active'); }
     });
-    app.querySelector('#startTypes').onclick = () => startSession({ mode: 'practice', types: [...selected], title: '按题型练习', order: 'seq' });
-    app.querySelector('#startAllTypes').onclick = () => startSession({ mode: 'practice', title: '全部题型混合', order: 'seq' });
+    app.querySelector('#startTypes').onclick = () => {
+      if (!selected.size) { toast('请至少选择一种题型'); return; }
+      startSession({ mode: 'practice', types: [...selected], title: `${c.name} · 按题型练习`, order: 'seq' });
+    };
+    app.querySelector('#startAllTypes').onclick = () => startSession({ mode: 'practice', title: `${c.name} · 全部题型混合`, order: 'seq' });
     const resume = app.querySelector('#resume');
     if (resume) resume.onclick = () => go('quiz');
   }
 
   // ---------- quiz ----------
   function quiz() {
-    const s = state.session;
+    const c = cur();
+    const S = cs();
+    if (!c || !S) { go('courses'); return; }
+    const s = S.session;
     if (!s) { go('home'); return; }
     if (s.index >= s.ids.length) { quizResult(); return; }
     s.answers = s.answers || {};
     const q = qById(s.ids[s.index]);
+    if (!q) { go('home'); return; }
     const prev = s.answers[q.id];
     const autoNext = state.settings.autoNext;
     let given = prev && prev.given !== undefined ? prev.given : '';
@@ -324,7 +489,6 @@
       closePalette(); goto(+b.dataset.i);
     };
 
-    // 键盘快捷键（桌面）
     document.onkeydown = e => {
       if (e.target.matches('input, textarea')) return;
       if (e.key === 'ArrowLeft') goto(s.index - 1);
@@ -336,16 +500,19 @@
       const card = app.querySelector('#qcard');
       const showFeedback = submitted;
       const correct = submitted ? checkAnswer(q, given) : null;
+      const options = q.type === 'judge'
+        ? [{ key: 'T', text: '正确' }, { key: 'F', text: '错误' }]
+        : q.options;
       const meta = `
         <div class="q-meta">
           <span class="badge">${TYPE_LABEL[q.type]}</span>
-          <span class="badge gray">${CHAPTER_NAME[q.chapter]}</span>
+          <span class="badge gray">${escapeHtml(c.chapters[q.chapter] || '')}</span>
           <span class="badge gray">#${q.id}</span>
-          ${state.wrong[q.id] ? `<span class="badge bad">错过 ${state.wrong[q.id].count} 次</span>` : ''}
+          ${S.wrong[q.id] ? `<span class="badge bad">错过 ${S.wrong[q.id].count} 次</span>` : ''}
         </div>`;
       let input = '';
-      if (q.type === 'single' || q.type === 'multiple') {
-        input = `<div class="options">${q.options.map(o => {
+      if (q.type === 'single' || q.type === 'multiple' || q.type === 'judge') {
+        input = `<div class="options">${options.map(o => {
           const sel = q.type === 'multiple' ? given.includes(o.key) : given === o.key;
           const isCorrect = q.type === 'multiple' ? q.answer.includes(o.key) : q.answer === o.key;
           let cls = 'option';
@@ -355,13 +522,16 @@
             else if (sel) cls += ' wrong';
           } else if (sel) cls += ' selected';
           return `<div class="${cls}" data-key="${o.key}">
-            <span class="key">${o.key}</span><span class="txt">${escapeHtml(o.text)}</span>
+            <span class="key">${o.key === 'T' ? '✓' : o.key === 'F' ? '✗' : o.key}</span><span class="txt">${escapeHtml(o.text)}</span>
           </div>`;
         }).join('')}</div>`;
       } else if (q.type === 'fill') {
-        input = `<input class="fill-input" id="fillInput" placeholder="请输入答案" value="${escapeAttr(showFeedback ? given : given)}" ${showFeedback ? 'disabled' : ''} />`;
+        input = `<input class="fill-input" id="fillInput" placeholder="请输入答案" value="${escapeAttr(given)}" ${showFeedback ? 'disabled' : ''} />`;
       } else {
-        input = `<textarea class="short-input" id="shortInput" placeholder="写下你的要点（提交后与参考答案对照自评）" ${showFeedback ? 'disabled' : ''}>${escapeHtml(given)}</textarea>`;
+        const ph = q.type === 'comprehensive' || q.type === 'design'
+          ? '写出 SQL / 关系模式或设计思路，提交后对照参考答案自评'
+          : '写下你的要点（提交后与参考答案对照自评）';
+        input = `<textarea class="short-input" id="shortInput" placeholder="${ph}" ${showFeedback ? 'disabled' : ''}>${escapeHtml(given)}</textarea>`;
       }
 
       let feedback = '';
@@ -369,9 +539,10 @@
         if (correct === true) feedback = `<div class="feedback ok"><b>✓ 回答正确</b><div class="answer-line">正确答案：<span class="k">${escapeHtml(displayAnswer(q))}</span></div></div>`;
         else if (correct === false) feedback = `<div class="feedback bad"><b>✗ 回答错误</b><div class="answer-line">你的答案：${escapeHtml(displayGiven(q, given))}<br>正确答案：<span class="k">${escapeHtml(displayAnswer(q))}</span></div></div>`;
         else feedback = `<div class="feedback warn"><b>主观题 · 自评</b><div class="answer-line">请对照下方参考答案给自己打分。</div></div>`;
-        const k = KNOWLEDGE[q.chapter];
-        if (k) feedback += `<div class="knowledge"><h4>📌 知识点 · ${k.title}</h4><ul>${k.points.map(p => `<li>${escapeHtml(p)}</li>`).join('')}</ul></div>`;
-        if (REFERENCE[q.id]) feedback += `<div class="knowledge"><h4>📝 参考答案</h4><div class="ref">${escapeHtml(REFERENCE[q.id])}</div></div>`;
+        const k = c.knowledge[q.chapter];
+        if (k) feedback += `<div class="knowledge"><h4>📌 知识点 · ${escapeHtml(k.title)}</h4><ul>${k.points.map(p => `<li>${escapeHtml(p)}</li>`).join('')}</ul></div>`;
+        if (q.explain) feedback += `<div class="knowledge"><h4>💡 解析</h4><div class="ref">${escapeHtml(q.explain)}</div></div>`;
+        if (c.reference[q.id]) feedback += `<div class="knowledge"><h4>📝 参考答案</h4><div class="ref">${escapeHtml(c.reference[q.id])}</div></div>`;
       }
 
       card.innerHTML = `${meta}
@@ -390,7 +561,7 @@
         </div>`;
 
       if (!showFeedback) {
-        if (q.type === 'single' || q.type === 'multiple') {
+        if (q.type === 'single' || q.type === 'multiple' || q.type === 'judge') {
           card.querySelectorAll('.option').forEach(el => el.onclick = () => {
             const k = el.dataset.key;
             if (q.type === 'multiple') {
@@ -408,8 +579,7 @@
         card.querySelector('#submitBtn').onclick = () => submit();
         card.querySelector('#skipBtn').onclick = () => { s.index++; save(); quiz(); };
       } else {
-        const next = card.querySelector('#nextBtn');
-        next.onclick = () => { s.index++; save(); quiz(); };
+        card.querySelector('#nextBtn').onclick = () => { s.index++; save(); quiz(); };
         const prev2 = card.querySelector('#prevBtn2');
         if (prev2) prev2.onclick = () => goto(s.index - 1);
         if (correct === null) {
@@ -420,26 +590,27 @@
     }
 
     function submit() {
-      if ((q.type === 'single' || q.type === 'multiple') && !given) { toast('请先选择答案'); return; }
+      if ((q.type === 'single' || q.type === 'multiple' || q.type === 'judge') && !given) { toast('请先选择答案'); return; }
       if (q.type === 'fill' && !String(given).trim()) { toast('请先填写答案'); return; }
-      const c = checkAnswer(q, given);
+      const result = checkAnswer(q, given);
       submitted = true;
-      if (q.type === 'short' || q.type === 'discuss') {
-        // 主观题：先展示参考答案，等待自评
+      if (SUBJECTIVE.has(q.type)) {
         renderQuestion(); return;
       }
-      recordAnswer(q, c, given);
-      if (state.session) state.session.answers[q.id] = { correct: c, given };
+      recordAnswer(q, result, given);
+      if (S.session) S.session.answers[q.id] = { correct: result, given };
       save(); renderQuestion();
-      if (c === false) toast('答错了，看看下面的正确答案和知识点');
-      else if (c === true && state.settings.autoNext) {
+      if (result === false) toast('答错了，看看下面的正确答案和知识点');
+      else if (result === true && state.settings.autoNext) {
         setTimeout(() => { s.index++; save(); quiz(); }, 650);
       }
     }
   }
 
   function quizResult() {
-    const s = state.session;
+    const S = cs();
+    const c = cur();
+    const s = S.session;
     const results = s.ids.map(id => s.results[id]).filter(r => r !== undefined);
     const right = results.filter(r => r === true).length;
     const total = results.length;
@@ -458,31 +629,34 @@
         <div class="grid" style="gap:10px">
           <button class="btn block" id="redoWrong">重刷本轮错题</button>
           <button class="btn ghost block" id="again">再来一轮</button>
-          <button class="btn outline block" id="toHome">返回首页</button>
+          <button class="btn outline block" id="toHome">返回课程首页</button>
         </div>
       </div>
     `;
     app.querySelector('#redoWrong').onclick = () => {
       const wrongIds = s.ids.filter(id => s.results[id] === false);
       if (!wrongIds.length) { toast('本轮没有错题 🎉'); return; }
-      state.session = { mode: 'practice', title: '本轮错题', ids: wrongIds, index: 0, results: {}, answers: {} };
+      S.session = { mode: 'practice', title: `${c.name} · 本轮错题`, ids: wrongIds, index: 0, results: {}, answers: {} };
       save(); go('quiz');
     };
     app.querySelector('#again').onclick = () => {
-      state.session = { mode: 'practice', title: s.title, ids: shuffle(s.ids), index: 0, results: {}, answers: {} };
+      S.session = { mode: 'practice', title: s.title, ids: shuffle(s.ids), index: 0, results: {}, answers: {} };
       save(); go('quiz');
     };
-    app.querySelector('#toHome').onclick = () => { state.session = null; save(); history.length = 0; go('home'); };
+    app.querySelector('#toHome').onclick = () => { S.session = null; save(); history.length = 0; go('home'); };
   }
 
   // ---------- wrong book ----------
   function wrong() {
-    const entries = Object.entries(state.wrong).map(([id, w]) => ({ q: qById(+id), w })).filter(e => e.q);
+    const c = cur();
+    if (!c) { courses(); return; }
+    const S = cs();
+    const entries = Object.entries(S.wrong).map(([id, w]) => ({ q: qById(+id), w })).filter(e => e.q);
     const unresolved = entries.filter(e => !e.w.resolved);
     app.innerHTML = `
       <div class="card">
         <div class="row between">
-          <h2 style="margin:0">错题本</h2>
+          <h2 style="margin:0">错题本 · ${escapeHtml(c.name)}</h2>
           <span class="badge bad">${entries.length} 题</span>
         </div>
         <p class="muted small" style="margin:8px 0 0">答错的题会自动收录；之后答对会标记为已订正。</p>
@@ -502,86 +676,104 @@
       </div>
     `;
     const bind = (sel, fn) => { const el = app.querySelector(sel); if (el) el.onclick = fn; };
-    bind('#redoAll', () => startSession({ mode: 'wrong', onlyWrong: true, title: '错题重刷', order: 'random' }));
+    bind('#redoAll', () => startSession({ mode: 'wrong', onlyWrong: true, title: `${c.name} · 错题重刷`, order: 'random' }));
     bind('#redoUnresolved', () => {
       const ids = unresolved.map(e => e.q.id);
-      state.session = { mode: 'wrong', title: '未订正错题', ids, index: 0, results: {}, answers: {} };
+      S.session = { mode: 'wrong', title: `${c.name} · 未订正错题`, ids, index: 0, results: {}, answers: {} };
       save(); go('quiz');
     });
-    bind('#clear', () => { if (confirm('确定清空错题本？')) { state.wrong = {}; save(); render(); } });
+    bind('#clear', () => { if (confirm('确定清空本课程的错题本？')) { S.wrong = {}; save(); render(); } });
     app.querySelectorAll('.list-item').forEach(el => el.onclick = () => go('wrongDetail', { id: +el.dataset.id }));
   }
 
   function wrongDetail() {
+    const c = cur();
+    const S = cs();
     const q = qById(route.id);
-    const w = state.wrong[q.id];
-    const a = state.answers[q.id];
-    const k = KNOWLEDGE[q.chapter];
+    if (!q) { go('home'); return; }
+    const w = S.wrong[q.id];
+    const a = S.answers[q.id];
+    const k = c.knowledge[q.chapter];
+    const options = q.type === 'judge'
+      ? [{ key: 'T', text: '正确' }, { key: 'F', text: '错误' }]
+      : q.options;
     app.innerHTML = `
       <div class="card">
         <div class="q-meta">
           <span class="badge">${TYPE_LABEL[q.type]}</span>
-          <span class="badge gray">${CHAPTER_NAME[q.chapter]}</span>
-          <span class="badge bad">错 ${w ? w.count : 0} 次</span>
+          <span class="badge gray">${escapeHtml(c.chapters[q.chapter] || '')}</span>
+          ${w ? `<span class="badge bad">错 ${w.count} 次</span>` : ''}
         </div>
         <p class="q-stem">${escapeHtml(q.stem)}</p>
-        ${q.options.length ? `<div class="options">${q.options.map(o => {
+        ${options.length ? `<div class="options">${options.map(o => {
           const isCorrect = q.type === 'multiple' ? q.answer.includes(o.key) : q.answer === o.key;
           const wasGiven = a && (q.type === 'multiple' ? (a.given || '').includes(o.key) : a.given === o.key);
-          return `<div class="option locked ${isCorrect ? 'correct' : wasGiven ? 'wrong' : ''}"><span class="key">${o.key}</span><span class="txt">${escapeHtml(o.text)}</span></div>`;
+          return `<div class="option locked ${isCorrect ? 'correct' : wasGiven ? 'wrong' : ''}"><span class="key">${o.key === 'T' ? '✓' : o.key === 'F' ? '✗' : o.key}</span><span class="txt">${escapeHtml(o.text)}</span></div>`;
         }).join('')}</div>` : ''}
         <div class="feedback ${a && a.correct ? 'ok' : 'bad'}" style="margin-top:14px">
           <div class="answer-line">正确答案：<span class="k">${escapeHtml(displayAnswer(q))}</span></div>
           ${a ? `<div class="answer-line small">你上次作答：${escapeHtml(displayGiven(q, a.given))}</div>` : ''}
         </div>
-        ${k ? `<div class="knowledge"><h4>📌 知识点 · ${k.title}</h4><ul>${k.points.map(p => `<li>${escapeHtml(p)}</li>`).join('')}</ul></div>` : ''}
-        ${REFERENCE[q.id] ? `<div class="knowledge"><h4>📝 参考答案</h4><div class="ref">${escapeHtml(REFERENCE[q.id])}</div></div>` : ''}
+        ${k ? `<div class="knowledge"><h4>📌 知识点 · ${escapeHtml(k.title)}</h4><ul>${k.points.map(p => `<li>${escapeHtml(p)}</li>`).join('')}</ul></div>` : ''}
+        ${q.explain ? `<div class="knowledge"><h4>💡 解析</h4><div class="ref">${escapeHtml(q.explain)}</div></div>` : ''}
+        ${c.reference[q.id] ? `<div class="knowledge"><h4>📝 参考答案</h4><div class="ref">${escapeHtml(c.reference[q.id])}</div></div>` : ''}
         <div class="actions">
           <button class="btn" id="redoOne">立即重做</button>
           <button class="btn ghost" id="delOne">移出错题本</button>
         </div>
       </div>
     `;
-    app.querySelector('#redoOne').onclick = () => startSession({ mode: 'wrong', onlyWrong: false, ids: [q.id], title: '错题重做' });
-    app.querySelector('#delOne').onclick = () => { delete state.wrong[q.id]; save(); go('wrong'); };
+    app.querySelector('#redoOne').onclick = () => startSession({ mode: 'wrong', ids: [q.id], title: `${c.name} · 错题重做` });
+    app.querySelector('#delOne').onclick = () => { delete S.wrong[q.id]; save(); go('wrong'); };
   }
 
   // ---------- browse ----------
   function browse() {
+    const c = cur();
+    if (!c) { courses(); return; }
+    const S = cs();
     const chapter = route.chapter || 'all';
-    const list = chapter === 'all' ? QUESTIONS : QUESTIONS.filter(q => q.chapter === chapter);
+    const list = chapter === 'all' ? c.questions : c.questions.filter(q => q.chapter === chapter);
+    const chapters = Object.entries(c.chapters).map(([key, name]) => ({
+      key, name, count: c.questions.filter(q => q.chapter === key).length
+    })).filter(x => x.count > 0);
     app.innerHTML = `
       <div class="card">
-        <h2>浏览题库</h2>
+        <h2>浏览题库 · ${escapeHtml(c.name)}</h2>
+        <p class="muted small" style="margin:4px 0 12px">共 ${c.questions.length} 题，点击任意题目查看答案与知识点。</p>
         <div class="chips" id="browseChips">
-          <button class="chip ${chapter === 'all' ? 'active' : ''}" data-chapter="all">全部 ${QUESTIONS.length}</button>
-          ${Object.entries(CHAPTER_NAME).map(([c, n]) => `<button class="chip ${chapter === c ? 'active' : ''}" data-chapter="${c}">${n.replace(/^第/, '')} ${QUESTIONS.filter(q => q.chapter === c).length}</button>`).join('')}
+          <button class="chip ${chapter === 'all' ? 'active' : ''}" data-chapter="all">全部 ${c.questions.length}</button>
+          ${chapters.map(x => `<button class="chip ${chapter === x.key ? 'active' : ''}" data-chapter="${x.key}">${escapeHtml(x.name.replace(/^第/, ''))} ${x.count}</button>`).join('')}
         </div>
       </div>
       <div class="card">
         ${list.map(q => `
           <div class="list-item" data-id="${q.id}">
-            <span class="idx" style="${state.answers[q.id] ? (state.answers[q.id].correct ? 'background:var(--ok-soft);color:var(--ok);border-color:transparent' : 'background:var(--bad-soft);color:var(--bad);border-color:transparent') : ''}">${q.id}</span>
+            <span class="idx" style="${S.answers[q.id] ? (S.answers[q.id].correct ? 'background:var(--ok-soft);color:var(--ok);border-color:transparent' : 'background:var(--bad-soft);color:var(--bad);border-color:transparent') : ''}">${q.id}</span>
             <span class="body">${escapeHtml(q.stem)}</span>
             <span class="meta">${TYPE_LABEL[q.type]}</span>
           </div>`).join('')}
       </div>
     `;
     app.querySelector('#browseChips').addEventListener('click', e => {
-      const c = e.target.closest('.chip'); if (!c) return;
-      go('browse', { chapter: c.dataset.chapter });
+      const chip = e.target.closest('.chip'); if (!chip) return;
+      go('browse', { chapter: chip.dataset.chapter });
     });
     app.querySelectorAll('.list-item').forEach(el => el.onclick = () => go('wrongDetail', { id: +el.dataset.id }));
   }
 
   // ---------- stats ----------
   function stats() {
-    const answered = Object.entries(state.answers);
+    const c = cur();
+    if (!c) { courses(); return; }
+    const S = cs();
+    const answered = Object.entries(S.answers);
     const right = answered.filter(([, a]) => a.correct === true).length;
-    const chRows = Object.entries(CHAPTER_NAME).map(([c, name]) => {
-      const qs = QUESTIONS.filter(q => q.chapter === c);
-      const done = qs.filter(q => state.answers[q.id]);
-      const ok = done.filter(q => state.answers[q.id].correct).length;
+    const rows = Object.entries(c.chapters).map(([key, name]) => {
+      const qs = c.questions.filter(q => q.chapter === key);
+      if (!qs.length) return '';
+      const done = qs.filter(q => S.answers[q.id]);
+      const ok = done.filter(q => S.answers[q.id].correct).length;
       const pct = done.length ? Math.round(ok / done.length * 100) : 0;
       return `<div class="chapter-row">
         <span class="name">${escapeHtml(name)}</span>
@@ -590,19 +782,23 @@
       </div>`;
     }).join('');
     app.innerHTML = `
+      <div class="page-subhead">
+        <h1>学习统计</h1>
+        <span class="badge">${c.code} · ${escapeHtml(c.name)}</span>
+      </div>
       <div class="stat-tiles">
         <div class="tile"><b>${answered.length}</b><small>已答题数</small></div>
         <div class="tile"><b>${answered.length ? Math.round(right / answered.length * 100) + '%' : '—'}</b><small>正确率</small></div>
-        <div class="tile"><b>${Object.keys(state.wrong).length}</b><small>错题数</small></div>
+        <div class="tile"><b>${Object.keys(S.wrong).length}</b><small>错题数</small></div>
       </div>
       <div class="stats-layout">
         <div class="card">
           <h2>各章节掌握情况</h2>
-          ${chRows}
+          ${rows || '<div class="empty">还没有可统计的章节</div>'}
         </div>
         <div class="card">
           <h2>数据管理</h2>
-          <p class="muted small" style="margin:8px 0 0">答题记录保存在本机浏览器中。换设备或清理浏览器数据会丢失，可先导出备份。</p>
+          <p class="muted small" style="margin:8px 0 0">答题记录保存在本机浏览器中。换设备或清理浏览器数据会丢失，可先导出备份。两门课程共用一份备份文件。</p>
           <div class="row wrap" style="margin-top:12px">
             <button class="btn ghost sm" id="export">导出备份</button>
             <button class="btn outline sm" id="import">导入备份</button>
@@ -627,25 +823,47 @@
       r.onload = () => {
         try {
           const data = JSON.parse(r.result);
-          state = Object.assign(defaultState(), data);
-          save(); render(); toast('导入成功');
+          state = normalizeImported(data);
+          save(); go('home'); toast('导入成功');
         } catch (e) { toast('文件格式不正确'); }
       };
       r.readAsText(f);
     };
     app.querySelector('#reset').onclick = () => {
-      if (confirm('确定清空所有答题记录和错题？')) { state = defaultState(); save(); render(); }
+      if (confirm('确定清空两门课程的所有答题记录和错题？')) {
+        state = defaultState();
+        save(); history.length = 0; go('courses');
+      }
     };
+  }
+
+  function normalizeImported(data) {
+    const s = defaultState();
+    s.settings = Object.assign(s.settings, data.settings || {});
+    if (data.courses) {
+      s.courses = data.courses;
+      s.lastCourse = data.lastCourse || null;
+    } else {
+      s.courses = { dw: { answers: data.answers || {}, wrong: data.wrong || {}, session: data.session || null } };
+      s.lastCourse = 'dw';
+    }
+    Object.values(s.courses).forEach(x => {
+      x.answers = x.answers || {}; x.wrong = x.wrong || {}; x.session = x.session || null;
+    });
+    if (!COURSES.some(c => c.id === s.lastCourse)) s.lastCourse = cur() ? cur().id : 'dw';
+    return s;
   }
 
   // ---------- helpers ----------
   function displayAnswer(q) {
+    if (q.type === 'judge') return q.answer === 'T' ? '正确 ✓' : '错误 ✗';
     if (q.type === 'discuss') return '无标准答案（讨论题，见知识点与参考方向）';
-    if (q.type === 'short') return '参考要点见下方';
+    if (SUBJECTIVE.has(q.type)) return '参考要点见下方';
     return q.answer;
   }
   function displayGiven(q, given) {
     if (!given) return '（未作答）';
+    if (q.type === 'judge') return given === 'T' ? '正确 ✓' : given === 'F' ? '错误 ✗' : given;
     if (q.type === 'single' || q.type === 'multiple') {
       return given.split('').sort().map(k => {
         const o = q.options.find(x => x.key === k);
