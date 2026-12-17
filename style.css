@@ -77,6 +77,38 @@
   --glow-2: rgba(56, 189, 248, .14);
 }
 
+/* 大数据分析：琥珀橙主题 */
+:root[data-course="bd"] {
+  --brand: #d97706;
+  --brand-2: #ea580c;
+  --brand-soft: #fdf3e3;
+  --glow-1: rgba(217, 119, 6, .12);
+  --glow-2: rgba(234, 88, 12, .10);
+}
+[data-theme="dark"][data-course="bd"] {
+  --brand: #fbbf24;
+  --brand-2: #fb923c;
+  --brand-soft: #2f2410;
+  --glow-1: rgba(251, 191, 36, .16);
+  --glow-2: rgba(251, 146, 60, .13);
+}
+
+/* 数据结构：紫罗兰主题 */
+:root[data-course="ds"] {
+  --brand: #7c3aed;
+  --brand-2: #c026d3;
+  --brand-soft: #f2ecff;
+  --glow-1: rgba(124, 58, 237, .12);
+  --glow-2: rgba(192, 38, 211, .10);
+}
+[data-theme="dark"][data-course="ds"] {
+  --brand: #a78bfa;
+  --brand-2: #e879f9;
+  --brand-soft: #241a3d;
+  --glow-1: rgba(167, 139, 250, .17);
+  --glow-2: rgba(232, 121, 249, .13);
+}
+
 /* ============ 基础 ============ */
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
@@ -224,6 +256,8 @@ main {
   background: linear-gradient(90deg, var(--accent), var(--accent-2));
 }
 .course-card[data-course="db"] { --accent: #0d9488; --accent-2: #0284c7; }
+.course-card[data-course="bd"] { --accent: #d97706; --accent-2: #ea580c; }
+.course-card[data-course="ds"] { --accent: #7c3aed; --accent-2: #c026d3; }
 .course-card:hover {
   transform: translateY(-3px);
   border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
@@ -287,6 +321,14 @@ main {
 [data-course="db"] .hero {
   --hero-1: #0f766e; --hero-2: #0e7490; --hero-3: #1d6fd6;
   box-shadow: 0 22px 50px -24px rgba(13, 148, 136, .6);
+}
+[data-course="bd"] .hero {
+  --hero-1: #b45309; --hero-2: #d97706; --hero-3: #ea580c;
+  box-shadow: 0 22px 50px -24px rgba(217, 119, 6, .58);
+}
+[data-course="ds"] .hero {
+  --hero-1: #5b21b6; --hero-2: #7c3aed; --hero-3: #a21caf;
+  box-shadow: 0 22px 50px -24px rgba(124, 58, 237, .6);
 }
 .hero::before {
   content: ""; position: absolute; right: -70px; top: -90px;

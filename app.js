@@ -1,6 +1,6 @@
-/* 期末续命站：电商数据仓库设计 + 数据库原理
+/* 期末续命站：电商数据仓库设计 · 数据库原理 · 大数据分析 · 数据结构
  * 纯前端，无需服务器：打开 index.html 即可使用，数据保存在浏览器 localStorage。
- * 两门课程的答题记录、错题本、练习会话完全独立。
+ * 四门课程的答题记录、错题本、练习会话完全独立。
  */
 (function () {
   'use strict';
@@ -31,6 +31,17 @@
       id: 'db', code: 'DB', name: '数据库原理', subtitle: '关系模型 · SQL · 事务与设计',
       desc: '绪论、关系模型、SQL、安全性、关系数据理论、数据库设计与事务并发。',
       chapters: DB_CHAPTERS, questions: DB_QUESTIONS, knowledge: DB_KNOWLEDGE, reference: DB_REFERENCE
+    },
+    {
+      id: 'bd', code: 'BD', name: '大数据分析', subtitle: '统计分析 · 机器学习 · 深度学习',
+      desc: '大数据概述、Excel 统计分析、回归与聚类、推荐系统、文本挖掘、启发式算法、SVM 与神经网络。',
+      chapters: BD_CHAPTERS, questions: BD_QUESTIONS, knowledge: BD_KNOWLEDGE, reference: BD_REFERENCE
+    },
+    {
+      id: 'ds', code: 'DS', name: '数据结构', subtitle: '线性表 · 树 · 图 · 查找排序',
+      desc: '绪论、线性表、栈和队列、串、树与二叉树、图、查找、排序，含综合题与算法设计题。',
+      chapters: DS_CHAPTERS, questions: DS_QUESTIONS, knowledge: DS_KNOWLEDGE, reference: DS_REFERENCE,
+      selfEval: true
     }
   ];
 
@@ -89,6 +100,7 @@
       .replace(/[\s，。,.、；;：:！!？?（）()【】\[\]“”"'‘’]/g, '');
   }
   function checkAnswer(q, given) {
+    if (q.answer === null || q.answer === undefined || q.answer === '') return null; // 原卷未提供答案：自评
     if (q.type === 'judge') return given === q.answer;
     if (q.type === 'single') return given === q.answer;
     if (q.type === 'multiple') {
@@ -203,7 +215,7 @@
     const sub = document.querySelector('.brand-sub');
     const logo = document.querySelector('.logo');
     if (title) title.textContent = c ? c.name : '期末续命站';
-    if (sub) sub.textContent = c ? c.subtitle : '两门课程 · 独立进度';
+    if (sub) sub.textContent = c ? c.subtitle : '四门课程 · 独立进度';
     if (logo) logo.textContent = c ? c.code : '60';
     btnCourse.querySelector('b').textContent = c ? c.code : '课程';
     [...tabbar.querySelectorAll('button')].forEach(b => {
@@ -227,7 +239,7 @@
       <section class="page-head">
         <span class="eyebrow">期末续命站</span>
         <h1>今天想续哪门课？</h1>
-        <p>两门课的题库、进度、错题本各管各的，互不打扰。选一门，开始续命。</p>
+        <p>四门课的题库、进度、错题本各管各的，互不打扰。选一门，开始续命。</p>
       </section>
       <div class="course-grid">
         ${COURSES.map(courseCard).join('')}
@@ -533,7 +545,8 @@
           let cls = 'option';
           if (showFeedback) {
             cls += ' locked';
-            if (isCorrect) cls += ' correct';
+            if (!q.answer) { if (sel) cls += ' selected'; }
+            else if (isCorrect) cls += ' correct';
             else if (sel) cls += ' wrong';
           } else if (sel) cls += ' selected';
           return `<div class="${cls}" data-key="${o.key}">
@@ -553,7 +566,9 @@
       if (showFeedback) {
         if (correct === true) feedback = `<div class="feedback ok"><b>✓ 回答正确</b><div class="answer-line">正确答案：<span class="k">${escapeHtml(displayAnswer(q))}</span></div></div>`;
         else if (correct === false) feedback = `<div class="feedback bad"><b>✗ 回答错误</b><div class="answer-line">你的答案：${escapeHtml(displayGiven(q, given))}<br>正确答案：<span class="k">${escapeHtml(displayAnswer(q))}</span></div></div>`;
-        else feedback = `<div class="feedback warn"><b>主观题 · 自评</b><div class="answer-line">请对照下方参考答案给自己打分。</div></div>`;
+        else feedback = (!q.answer)
+          ? `<div class="feedback warn"><b>原卷未提供标准答案 · 自评</b><div class="answer-line">请对照知识点自己判断对错，再点下方按钮记录。</div></div>`
+          : `<div class="feedback warn"><b>主观题 · 自评</b><div class="answer-line">请对照下方参考答案给自己打分。</div></div>`;
         const k = c.knowledge[q.chapter];
         if (k) feedback += `<div class="knowledge"><h4>📌 知识点 · ${escapeHtml(k.title)}</h4><ul>${k.points.map(p => `<li>${escapeHtml(p)}</li>`).join('')}</ul></div>`;
         if (q.explain) feedback += `<div class="knowledge"><h4>💡 解析</h4><div class="ref">${escapeHtml(q.explain)}</div></div>`;
@@ -609,7 +624,7 @@
       if (q.type === 'fill' && !String(given).trim()) { toast('请先填写答案'); return; }
       const result = checkAnswer(q, given);
       submitted = true;
-      if (SUBJECTIVE.has(q.type)) {
+      if (SUBJECTIVE.has(q.type) || result === null) {
         renderQuestion(); return;
       }
       recordAnswer(q, result, given);
@@ -813,7 +828,7 @@
         </div>
         <div class="card">
           <h2>数据管理</h2>
-          <p class="muted small" style="margin:8px 0 0">答题记录保存在本机浏览器中。换设备或清理浏览器数据会丢失，可先导出备份。两门课程共用一份备份文件。</p>
+          <p class="muted small" style="margin:8px 0 0">答题记录保存在本机浏览器中。换设备或清理浏览器数据会丢失，可先导出备份。四门课程共用一份备份文件。</p>
           <div class="row wrap" style="margin-top:12px">
             <button class="btn ghost sm" id="export">导出备份</button>
             <button class="btn outline sm" id="import">导入备份</button>
@@ -845,7 +860,7 @@
       r.readAsText(f);
     };
     app.querySelector('#reset').onclick = () => {
-      if (confirm('确定清空两门课程的所有答题记录和错题？')) {
+      if (confirm('确定清空四门课程的所有答题记录和错题？')) {
         state = defaultState();
         save(); history.length = 0; go('courses');
       }
@@ -1091,8 +1106,9 @@
 
   // ---------- helpers ----------
   function displayAnswer(q) {
-    if (q.type === 'judge') return q.answer === 'T' ? '正确 ✓' : '错误 ✗';
+    if (q.type === 'judge' && q.answer) return q.answer === 'T' ? '正确 ✓' : '错误 ✗';
     if (q.type === 'discuss') return '无标准答案（讨论题，见知识点与参考方向）';
+    if (!q.answer) return SUBJECTIVE.has(q.type) ? '原卷未提供参考答案' : '原卷未提供标准答案';
     if (SUBJECTIVE.has(q.type)) return '参考要点见下方';
     return q.answer;
   }
