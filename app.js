@@ -740,8 +740,10 @@
           const wasGiven = a && (q.type === 'multiple' ? (a.given || '').includes(o.key) : a.given === o.key);
           return `<div class="option locked ${isCorrect ? 'correct' : wasGiven ? 'wrong' : ''}"><span class="key">${o.key === 'T' ? '✓' : o.key === 'F' ? '✗' : o.key}</span><span class="txt">${escapeHtml(o.text)}</span></div>`;
         }).join('')}</div>` : ''}
-        <div class="feedback ${a && a.correct ? 'ok' : 'bad'}" style="margin-top:14px">
-          <div class="answer-line">正确答案：<span class="k">${escapeHtml(displayAnswer(q))}</span></div>
+        <div class="feedback ${a ? (a.correct ? 'ok' : 'bad') : ''}" style="margin-top:14px">
+          <div class="answer-line">${q.answer
+            ? `正确答案：<span class="k">${escapeHtml(displayAnswer(q))}</span>`
+            : '本题原卷未提供答案，请对照下方知识点自行判断。'}</div>
           ${a ? `<div class="answer-line small">你上次作答：${escapeHtml(displayGiven(q, a.given))}</div>` : ''}
         </div>
         ${k ? `<div class="knowledge"><h4>📌 知识点 · ${escapeHtml(k.title)}</h4><ul>${k.points.map(p => `<li>${escapeHtml(p)}</li>`).join('')}</ul></div>` : ''}
