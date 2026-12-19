@@ -39,7 +39,7 @@
     },
     {
       id: 'ds', code: 'DS', name: '数据结构', subtitle: '线性表 · 树 · 图 · 查找排序',
-      desc: '绪论、线性表、栈和队列、串、树与二叉树、图、查找、排序，含综合题与算法设计题。',
+      desc: '绪论、线性表、栈和队列、串、树与二叉树、图、查找、排序，含参考答案与解析。',
       chapters: DS_CHAPTERS, questions: DS_QUESTIONS, knowledge: DS_KNOWLEDGE, reference: DS_REFERENCE,
       selfEval: true
     }
@@ -566,7 +566,7 @@
       if (showFeedback) {
         if (correct === true) feedback = `<div class="feedback ok"><b>✓ 回答正确</b><div class="answer-line">正确答案：<span class="k">${escapeHtml(displayAnswer(q))}</span></div></div>`;
         else if (correct === false) feedback = `<div class="feedback bad"><b>✗ 回答错误</b><div class="answer-line">你的答案：${escapeHtml(displayGiven(q, given))}<br>正确答案：<span class="k">${escapeHtml(displayAnswer(q))}</span></div></div>`;
-        else feedback = (!q.answer)
+        else feedback = (!q.answer && !c.reference[q.id])
           ? `<div class="feedback warn"><b>原卷未提供标准答案 · 自评</b><div class="answer-line">请对照知识点自己判断对错，再点下方按钮记录。</div></div>`
           : `<div class="feedback warn"><b>主观题 · 自评</b><div class="answer-line">请对照下方参考答案给自己打分。</div></div>`;
         const k = c.knowledge[q.chapter];
@@ -743,7 +743,9 @@
         <div class="feedback ${a ? (a.correct ? 'ok' : 'bad') : ''}" style="margin-top:14px">
           <div class="answer-line">${q.answer
             ? `正确答案：<span class="k">${escapeHtml(displayAnswer(q))}</span>`
-            : '本题原卷未提供答案，请对照下方知识点自行判断。'}</div>
+            : c.reference[q.id]
+              ? '本题为客观题，参考答案见下方，请自行对照判断。'
+              : '本题原卷未提供答案，请对照下方知识点自行判断。'}</div>
           ${a ? `<div class="answer-line small">你上次作答：${escapeHtml(displayGiven(q, a.given))}</div>` : ''}
         </div>
         ${k ? `<div class="knowledge"><h4>📌 知识点 · ${escapeHtml(k.title)}</h4><ul>${k.points.map(p => `<li>${escapeHtml(p)}</li>`).join('')}</ul></div>` : ''}
@@ -1110,7 +1112,7 @@
   function displayAnswer(q) {
     if (q.type === 'judge' && q.answer) return q.answer === 'T' ? '正确 ✓' : '错误 ✗';
     if (q.type === 'discuss') return '无标准答案（讨论题，见知识点与参考方向）';
-    if (!q.answer) return SUBJECTIVE.has(q.type) ? '原卷未提供参考答案' : '原卷未提供标准答案';
+    if (!q.answer) return SUBJECTIVE.has(q.type) ? '参考要点见下方' : '原卷未提供标准答案';
     if (SUBJECTIVE.has(q.type)) return '参考要点见下方';
     return q.answer;
   }
