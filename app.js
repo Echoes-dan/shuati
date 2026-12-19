@@ -17,6 +17,18 @@
   };
   const TYPE_ORDER = ['single', 'multiple', 'judge', 'fill', 'short', 'comprehensive', 'design', 'discuss'];
   const SUBJECTIVE = new Set(['short', 'comprehensive', 'design', 'discuss']);
+  const WRONG_QUIPS = [
+    '这题不怪你，题干长得像毕业论文。',
+    '你的答案很有创意，可惜阅卷老师不认创意。',
+    '差一点点——差的是整个知识点。',
+    '你精准地避开了所有正确选项，这也是一种天赋。',
+    '错一次记一辈子，这波其实不亏。',
+    '你的直觉很勇敢，方向很自由。',
+    '标准答案选择了别人，但知识点还可以追回来。',
+    '错题 +1，离上岸又远了一步（开玩笑的）。',
+    '错得很有个性，但考试只认标准答案。',
+    '其实你会，只是刚才脑子里先跳出了别的。'
+  ];
 
   const DW_CHAPTERS = {};
   Object.entries(KNOWLEDGE).forEach(([k, v]) => { DW_CHAPTERS[k] = v.title; });
@@ -50,7 +62,8 @@
   const defaultState = () => ({
     settings: { instant: true, autoNext: false, theme: 'light', order: 'seq' },
     lastCourse: null,
-    courses: {}
+    courses: {},
+    exam: null
   });
   let state = load();
 
@@ -75,6 +88,7 @@
       c.wrong = c.wrong || {};
       c.session = c.session || null;
     });
+    s.exam = data.exam || null;
     if (!COURSES.some(c => c.id === s.lastCourse)) s.lastCourse = null;
     return s;
   }
@@ -88,6 +102,10 @@
     if (!c) return null;
     if (!state.courses[c.id]) state.courses[c.id] = defaultCourseState();
     return state.courses[c.id];
+  }
+  function courseState(id) {
+    if (!state.courses[id]) state.courses[id] = defaultCourseState();
+    return state.courses[id];
   }
   function qById(id) {
     const c = cur();
@@ -197,7 +215,7 @@
     const b = e.target.closest('button[data-tab]');
     if (!b) return;
     history.length = 0;
-    if (!cur() && b.dataset.tab !== 'fun') { go('courses'); return; }
+    if (!cur() && b.dataset.tab !== 'fun' && b.dataset.tab !== 'exam') { go('courses'); return; }
     go(b.dataset.tab);
   });
   document.querySelector('.brand').addEventListener('click', () => go('courses'));
@@ -209,18 +227,21 @@
 
   function renderChrome() {
     document.documentElement.dataset.theme = state.settings.theme;
-    const c = cur();
+    const inExam = /^exam/.test(route.name) && state.exam;
+    const examCourse = inExam ? COURSES.find(x => x.id === state.exam.courseId) : null;
+    const c = examCourse || cur();
     document.documentElement.dataset.course = c ? c.id : '';
     const title = document.querySelector('.brand-title');
     const sub = document.querySelector('.brand-sub');
     const logo = document.querySelector('.logo');
     if (title) title.textContent = c ? c.name : '期末续命站';
-    if (sub) sub.textContent = c ? c.subtitle : '四门课程 · 独立进度';
+    if (sub) sub.textContent = inExam ? '模拟考试 · 100 分' : c ? c.subtitle : '四门课程 · 独立进度';
     if (logo) logo.textContent = c ? c.code : '60';
     btnCourse.querySelector('b').textContent = c ? c.code : '课程';
     [...tabbar.querySelectorAll('button')].forEach(b => {
       const on = b.dataset.tab === route.name ||
         (b.dataset.tab === 'practice' && route.name === 'quiz') ||
+        (b.dataset.tab === 'exam' && /^exam/.test(route.name)) ||
         (b.dataset.tab === 'browse' && route.name === 'browse');
       b.classList.toggle('active', on);
     });
@@ -229,7 +250,7 @@
 
   function render() {
     renderChrome();
-    const views = { courses, home, practice, quiz, wrong, stats, wrongDetail, browse, fun };
+    const views = { courses, home, practice, quiz, wrong, stats, wrongDetail, browse, fun, exam, examQuiz, examResult };
     (views[route.name] || home)();
   }
 
@@ -331,6 +352,20 @@
         </div>
       </div>
 
+      <button class="fun-strip exam-strip" data-act="exam">
+        <span class="fun-strip-emoji">🎓</span>
+        <span class="fun-strip-copy">
+          <b>模拟考试 <span class="fun-strip-badge">100 分</span></b>
+          <span class="fun-strip-games">
+            <em>随机组卷</em>
+            <em>交卷批改</em>
+            <em>错题复盘</em>
+          </span>
+          <small>挑一门课，20 道客观题，看看自己能考几分</small>
+        </span>
+        <span class="fun-strip-go">去考试 →</span>
+      </button>
+
       <button class="fun-strip" data-act="fun">
         <span class="fun-strip-emoji">🎡</span>
         <span class="fun-strip-copy">
@@ -397,6 +432,7 @@
       if (act === 'wrong') go('wrong');
       if (act === 'browse') go('browse', { chapter: 'all' });
       if (act === 'fun') go('fun');
+      if (act === 'exam') go('exam');
     }));
   }
 
@@ -565,7 +601,13 @@
       let feedback = '';
       if (showFeedback) {
         if (correct === true) feedback = `<div class="feedback ok"><b>✓ 回答正确</b><div class="answer-line">正确答案：<span class="k">${escapeHtml(displayAnswer(q))}</span></div></div>`;
-        else if (correct === false) feedback = `<div class="feedback bad"><b>✗ 回答错误</b><div class="answer-line">你的答案：${escapeHtml(displayGiven(q, given))}<br>正确答案：<span class="k">${escapeHtml(displayAnswer(q))}</span></div></div>`;
+        else if (correct === false) feedback = `<div class="feedback bad wrong-card">
+          <span class="fail-stamp">错题 +1</span>
+          <b>✗ 这题跑偏了</b>
+          <div class="answer-line">你的答案：${escapeHtml(displayGiven(q, given))}</div>
+          <div class="right-answer"><span>正确答案</span><b>${escapeHtml(answerDetail(q))}</b></div>
+          <div class="quip">💬 ${escapeHtml(WRONG_QUIPS[q.id % WRONG_QUIPS.length])}</div>
+        </div>`;
         else feedback = (!q.answer && !c.reference[q.id])
           ? `<div class="feedback warn"><b>原卷未提供标准答案 · 自评</b><div class="answer-line">请对照知识点自己判断对错，再点下方按钮记录。</div></div>`
           : `<div class="feedback warn"><b>主观题 · 自评</b><div class="answer-line">请对照下方参考答案给自己打分。</div></div>`;
@@ -575,6 +617,7 @@
         if (c.reference[q.id]) feedback += `<div class="knowledge"><h4>📝 参考答案</h4><div class="ref">${escapeHtml(c.reference[q.id])}</div></div>`;
       }
 
+      card.classList.remove('shake');
       card.innerHTML = `${meta}
         <p class="q-stem"><span class="num">${q.id}.</span>${escapeHtml(q.stem)}</p>
         ${input}
@@ -589,6 +632,7 @@
             <button class="btn" id="submitBtn">提交</button>
           `}
         </div>`;
+      if (showFeedback && correct === false) card.classList.add('shake');
 
       if (!showFeedback) {
         if (q.type === 'single' || q.type === 'multiple' || q.type === 'judge') {
@@ -884,8 +928,333 @@
     Object.values(s.courses).forEach(x => {
       x.answers = x.answers || {}; x.wrong = x.wrong || {}; x.session = x.session || null;
     });
+    s.exam = data.exam || null;
     if (!COURSES.some(c => c.id === s.lastCourse)) s.lastCourse = cur() ? cur().id : 'dw';
     return s;
+  }
+
+  // ---------- 模拟考试 ----------
+  const EXAM_TYPES = ['single', 'multiple', 'judge', 'fill'];
+  const EXAM_PLAN = { single: 8, judge: 5, fill: 4, multiple: 3 };
+  const EXAM_TOTAL = 20;
+  const EXAM_GRADES = [
+    { min: 95, emoji: '🏆', title: '封神', comment: '这分数建议直接去当助教，老师都得反过来问你。' },
+    { min: 90, emoji: '👑', title: '卷王本王', comment: '别人还在翻书，你已经交卷了。可以，但别在群里炫耀。' },
+    { min: 80, emoji: '😎', title: '稳过型选手', comment: '老师看了会点头，就是别飘，期末还有大题等着你。' },
+    { min: 70, emoji: '🙂', title: '安全区选手', comment: '及格是底线，你已经越过了底线一点点。' },
+    { min: 60, emoji: '😅', title: '压线勇士', comment: '一分不多，一分不少，惊险落地，落地就行。' },
+    { min: 40, emoji: '🫠', title: '补考预备役', comment: '试卷和你的缘分，大概只到选择题为止。' },
+    { min: 0, emoji: '💀', title: '重修体验官', comment: '建议把这份卷子裱起来，警醒后人，也警醒自己。' }
+  ];
+
+  function buildExamPaper(c) {
+    const used = new Set();
+    const ids = [];
+    Object.keys(EXAM_PLAN).forEach(type => {
+      shuffle(c.questions.filter(q => q.type === type)).slice(0, EXAM_PLAN[type])
+        .forEach(q => { used.add(q.id); ids.push(q.id); });
+    });
+    if (ids.length < EXAM_TOTAL) {
+      shuffle(c.questions.filter(q => !used.has(q.id) && EXAM_TYPES.includes(q.type)))
+        .slice(0, EXAM_TOTAL - ids.length).forEach(q => ids.push(q.id));
+    }
+    return shuffle(ids.slice(0, EXAM_TOTAL));
+  }
+
+  function startExam(courseId) {
+    const c = COURSES.find(x => x.id === courseId);
+    if (!c) return;
+    const ex = state.exam;
+    if (ex && !ex.finished) {
+      const prev = COURSES.find(x => x.id === ex.courseId);
+      if (!confirm(`「${prev ? prev.name : '上一场'}」的考试还没交卷，重新开始会覆盖它，继续吗？`)) return;
+    }
+    const ids = buildExamPaper(c);
+    if (ids.length < 5) { toast('这门课的客观题太少，换一门试试'); return; }
+    state.exam = { courseId, ids, index: 0, answers: {}, startedAt: Date.now(), finished: false };
+    save();
+    history.length = 0;
+    go('examQuiz');
+  }
+
+  function exam() {
+    const ex = state.exam;
+    const unfinished = ex && !ex.finished ? ex : null;
+    const exCourse = unfinished ? COURSES.find(x => x.id === unfinished.courseId) : null;
+    const answered = unfinished
+      ? unfinished.ids.filter(id => { const a = unfinished.answers[id]; return a && String(a.given || '').trim() !== ''; }).length
+      : 0;
+    app.innerHTML = `
+      <div class="page-subhead">
+        <h1>模拟考试 🎓</h1>
+        <span class="badge">100 分 · 随机组卷</span>
+      </div>
+      <p class="muted small" style="margin:0 0 14px">每场从所选课程随机抽 ${EXAM_TOTAL} 道客观题，满分 100。考试中不提示对错，交卷后统一批改，还能逐题复盘。</p>
+      ${unfinished && exCourse ? `
+        <div class="card exam-resume">
+          <div>
+            <span class="badge">未交卷</span>
+            <h2 style="margin:8px 0 4px">${escapeHtml(exCourse.name)}</h2>
+            <p class="muted small" style="margin:0">已答 ${answered} / ${unfinished.ids.length} 题 · 进度会自动保存</p>
+          </div>
+          <div class="row wrap">
+            <button class="btn" id="resumeExam">继续考试</button>
+            <button class="btn ghost" id="dropExam">放弃重选</button>
+          </div>
+        </div>` : ''}
+      <div class="exam-course-grid">
+        ${COURSES.map(c => {
+          const obj = c.questions.filter(q => EXAM_TYPES.includes(q.type)).length;
+          return `<button class="exam-course" data-course="${c.id}">
+            <span class="exam-course-code">${c.code}</span>
+            <b>${escapeHtml(c.name)}</b>
+            <small>${escapeHtml(c.subtitle)}</small>
+            <em>${obj} 道客观题可选</em>
+          </button>`;
+        }).join('')}
+      </div>
+      <div class="card">
+        <h2 style="margin:0 0 10px">考试规则</h2>
+        <ul class="exam-rules">
+          <li>随机抽 ${EXAM_TOTAL} 题，单选 / 判断 / 填空 / 多选混排，满分 100。</li>
+          <li>考试中不会提示对错；没答的题按 0 分算，随时可以交卷。</li>
+          <li>交卷后给出分数、评语和错题解析；模考记录独立保存，不打扰日常刷题进度。</li>
+        </ul>
+      </div>
+    `;
+    const resume = app.querySelector('#resumeExam');
+    if (resume) resume.onclick = () => go('examQuiz');
+    const drop = app.querySelector('#dropExam');
+    if (drop) drop.onclick = () => {
+      if (confirm('放弃这场未交卷的考试？')) { state.exam = null; save(); render(); }
+    };
+    app.querySelectorAll('.exam-course').forEach(el => el.onclick = () => startExam(el.dataset.course));
+  }
+
+  function examQuiz() {
+    const ex = state.exam;
+    const c = ex ? COURSES.find(x => x.id === ex.courseId) : null;
+    if (!ex || !c) { go('exam'); return; }
+    if (ex.finished) { examResult(); return; }
+    if (ex.index >= ex.ids.length) { finishExam(); return; }
+    const q = c.questions.find(x => x.id === ex.ids[ex.index]);
+    if (!q) { go('exam'); return; }
+    ex.answers = ex.answers || {};
+    const rec = ex.answers[q.id] || {};
+    let given = rec.given || '';
+    const per = Math.round(100 / ex.ids.length * 10) / 10;
+
+    app.innerHTML = `
+      <div class="narrow">
+        <div class="qbar">
+          <button class="icon-btn sm" id="prevBtn" title="上一题" ${ex.index === 0 ? 'disabled' : ''}>‹</button>
+          <span class="count"><b>${ex.index + 1}</b> / ${ex.ids.length}</span>
+          <div class="progress"><i style="width:${ex.index / ex.ids.length * 100}%"></i></div>
+          <button class="chip" id="openPalette" title="答题卡">答题卡</button>
+          <button class="chip handin" id="handIn">交卷</button>
+        </div>
+        <div class="card" id="qcard"></div>
+        <p class="muted small exam-note">考试模式：不显示对错 · 每题 ${per} 分 · 选择自动保存</p>
+      </div>
+      <div class="sheet-backdrop" id="paletteBackdrop"></div>
+      <div class="sheet" id="paletteSheet" hidden>
+        <div class="row between" style="margin-bottom:12px">
+          <b>答题卡</b>
+          <button class="icon-btn sm" id="closePalette">✕</button>
+        </div>
+        <div class="palette" id="paletteGrid"></div>
+        <div class="palette-legend small muted">
+          <span><i class="dot warn"></i>已答</span>
+          <span><i class="dot"></i>未答</span>
+          <span><i class="dot ok"></i>当前</span>
+        </div>
+      </div>
+    `;
+    const card = app.querySelector('#qcard');
+    const goto = i => {
+      if (i < 0 || i >= ex.ids.length) return;
+      ex.index = i; save(); examQuiz();
+    };
+    const persist = () => { ex.answers[q.id] = { given }; save(); };
+    app.querySelector('#prevBtn').onclick = () => goto(ex.index - 1);
+    app.querySelector('#handIn').onclick = () => finishExam();
+
+    const sheet = app.querySelector('#paletteSheet');
+    const backdrop = app.querySelector('#paletteBackdrop');
+    const openPalette = () => {
+      app.querySelector('#paletteGrid').innerHTML = ex.ids.map((id, i) => {
+        const a = ex.answers[id];
+        const cls = i === ex.index ? 'ok' : (a && String(a.given || '').trim() !== '') ? 'warn' : '';
+        return `<button class="palette-btn ${cls} ${i === ex.index ? 'current' : ''}" data-i="${i}">${i + 1}</button>`;
+      }).join('');
+      sheet.hidden = false; backdrop.classList.add('show');
+    };
+    const closePalette = () => { sheet.hidden = true; backdrop.classList.remove('show'); };
+    app.querySelector('#openPalette').onclick = openPalette;
+    app.querySelector('#closePalette').onclick = closePalette;
+    backdrop.onclick = closePalette;
+    app.querySelector('#paletteGrid').onclick = e => {
+      const b = e.target.closest('.palette-btn'); if (!b) return;
+      closePalette(); goto(+b.dataset.i);
+    };
+    document.onkeydown = e => {
+      if (e.target.matches('input, textarea')) return;
+      if (e.key === 'ArrowLeft') goto(ex.index - 1);
+      if (e.key === 'ArrowRight') goto(ex.index + 1);
+    };
+
+    const options = q.type === 'judge'
+      ? [{ key: 'T', text: '正确' }, { key: 'F', text: '错误' }]
+      : q.options;
+    let input = '';
+    if (q.type === 'single' || q.type === 'multiple' || q.type === 'judge') {
+      input = `<div class="options">${options.map(o => {
+        const sel = q.type === 'multiple' ? given.includes(o.key) : given === o.key;
+        return `<div class="option${sel ? ' selected' : ''}" data-key="${o.key}">
+          <span class="key">${o.key === 'T' ? '✓' : o.key === 'F' ? '✗' : o.key}</span><span class="txt">${escapeHtml(o.text)}</span>
+        </div>`;
+      }).join('')}</div>`;
+    } else {
+      input = `<input class="fill-input" id="fillInput" placeholder="请输入答案" value="${escapeAttr(given)}" />`;
+    }
+    card.innerHTML = `
+      <div class="q-meta">
+        <span class="badge">${TYPE_LABEL[q.type]}</span>
+        <span class="badge gray">${escapeHtml(c.chapters[q.chapter] || '')}</span>
+        <span class="badge gray">#${q.id}</span>
+        <span class="badge gray">${per} 分</span>
+      </div>
+      <p class="q-stem"><span class="num">${q.id}.</span>${escapeHtml(q.stem)}</p>
+      ${input}
+      <div class="actions">
+        ${ex.index > 0 ? `<button class="btn outline" id="prevBtn2">上一题</button>` : ''}
+        <button class="btn" id="nextBtn">${ex.index + 1 < ex.ids.length ? '下一题' : '交卷'}</button>
+      </div>`;
+    if (q.type === 'single' || q.type === 'multiple' || q.type === 'judge') {
+      card.querySelectorAll('.option').forEach(el => el.onclick = () => {
+        const k = el.dataset.key;
+        given = q.type === 'multiple' ? (given.includes(k) ? given.replace(k, '') : given + k) : k;
+        persist(); examQuiz();
+      });
+    } else {
+      card.querySelector('#fillInput').addEventListener('input', e => { given = e.target.value; ex.answers[q.id] = { given }; });
+    }
+    card.querySelector('#nextBtn').onclick = () => {
+      if (ex.index + 1 < ex.ids.length) goto(ex.index + 1);
+      else finishExam();
+    };
+    const prev2 = card.querySelector('#prevBtn2');
+    if (prev2) prev2.onclick = () => goto(ex.index - 1);
+  }
+
+  function finishExam() {
+    const ex = state.exam;
+    const c = ex ? COURSES.find(x => x.id === ex.courseId) : null;
+    if (!ex || !c) { go('exam'); return; }
+    const blanks = ex.ids.filter(id => { const a = ex.answers[id]; return !a || String(a.given || '').trim() === ''; }).length;
+    if (blanks && !confirm(`还有 ${blanks} 题没作答，未答按 0 分算，确定交卷？`)) return;
+    ex.ids.forEach(id => {
+      const q = c.questions.find(x => x.id === id);
+      const a = ex.answers[id] || (ex.answers[id] = {});
+      a.given = a.given === undefined ? '' : a.given;
+      a.correct = checkAnswer(q, a.given) === true;
+    });
+    ex.finished = true;
+    ex.finishedAt = Date.now();
+    ex.index = ex.ids.length;
+    save();
+    go('examResult');
+  }
+
+  function examResult() {
+    const ex = state.exam;
+    const c = ex ? COURSES.find(x => x.id === ex.courseId) : null;
+    if (!ex || !c || !ex.finished) { go('exam'); return; }
+    const total = ex.ids.length;
+    const rightIds = ex.ids.filter(id => ex.answers[id] && ex.answers[id].correct === true);
+    const wrongIds = ex.ids.filter(id => ex.answers[id] && ex.answers[id].correct === false);
+    const blank = total - rightIds.length - wrongIds.length;
+    const score = Math.round(rightIds.length / total * 100);
+    const grade = EXAM_GRADES.find(g => score >= g.min) || EXAM_GRADES[EXAM_GRADES.length - 1];
+    const secs = Math.max(0, Math.round((Date.now() - (ex.startedAt || Date.now())) / 1000));
+    const used = secs >= 60 ? `${Math.floor(secs / 60)} 分 ${secs % 60} 秒` : `${secs} 秒`;
+
+    app.innerHTML = `
+      <div class="narrow">
+        <div class="card hero exam-result">
+          <span class="score-stamp ${score >= 60 ? 'pass' : 'fail'}">${score >= 60 ? 'PASS' : 'RETAKE'}</span>
+          <p class="exam-cap">${escapeHtml(c.name)} · 模拟考试</p>
+          <div class="score-line"><span class="score-num" id="scoreNum">0</span><span class="score-unit">分</span></div>
+          <p class="score-tag">${grade.emoji} ${escapeHtml(grade.title)}</p>
+          <p class="score-comment">${escapeHtml(grade.comment)}</p>
+          ${score >= 90 ? '<div class="score-burst">🎉 ✨ 🎊</div>' : ''}
+          <div class="hero-stats" style="justify-content:center">
+            <div class="hero-stat"><b>${rightIds.length}</b><small>答对</small></div>
+            <div class="hero-stat"><b>${wrongIds.length}</b><small>答错</small></div>
+            <div class="hero-stat"><b>${blank}</b><small>未答</small></div>
+            <div class="hero-stat"><b>${used}</b><small>用时</small></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="row between" style="margin-bottom:12px">
+            <h2 style="margin:0">答题回顾</h2>
+            <span class="badge ${wrongIds.length ? 'bad' : 'ok'}">${wrongIds.length ? '答错 ' + wrongIds.length + ' 题' : '全对'}</span>
+          </div>
+          ${wrongIds.length ? wrongIds.map(id => {
+            const q = c.questions.find(x => x.id === id);
+            const a = ex.answers[id] || {};
+            return `
+            <details class="exam-wrong-item">
+              <summary><b>#${q.id}</b> ${escapeHtml(q.stem)}</summary>
+              <div class="exam-wrong-body">
+                <div class="answer-line">你的答案：${escapeHtml(displayGiven(q, a.given))}</div>
+                <div class="right-answer"><span>正确答案</span><b>${escapeHtml(answerDetail(q))}</b></div>
+                ${c.knowledge[q.chapter] ? `<div class="knowledge"><h4>📌 知识点 · ${escapeHtml(c.knowledge[q.chapter].title)}</h4><ul>${c.knowledge[q.chapter].points.map(p => `<li>${escapeHtml(p)}</li>`).join('')}</ul></div>` : ''}
+                ${q.explain ? `<div class="knowledge"><h4>💡 解析</h4><div class="ref">${escapeHtml(q.explain)}</div></div>` : ''}
+                ${c.reference[id] ? `<div class="knowledge"><h4>📝 参考答案</h4><div class="ref">${escapeHtml(c.reference[id])}</div></div>` : ''}
+              </div>
+            </details>`;
+          }).join('') : '<div class="empty"><div class="big">🎯</div>这一卷没有错题，稳。</div>'}
+        </div>
+        <div class="grid" style="gap:10px">
+          <button class="btn block" id="againExam">再考一次（重新随机出题）</button>
+          <div class="grid cols-2" style="gap:10px">
+            <button class="btn ghost" id="toWrongBook" ${wrongIds.length ? '' : 'disabled'}>错题加入错题本</button>
+            <button class="btn outline" id="changeCourse">换一门科目</button>
+          </div>
+          <button class="btn ghost block" id="examHome">返回首页</button>
+        </div>
+      </div>
+    `;
+
+    const numEl = app.querySelector('#scoreNum');
+    const t0 = performance.now();
+    let settled = false;
+    const tick = now => {
+      const p = Math.min(1, (now - t0) / 900);
+      numEl.textContent = Math.round(score * (1 - Math.pow(1 - p, 3)));
+      if (p < 1) requestAnimationFrame(tick);
+      else settled = true;
+    };
+    requestAnimationFrame(tick);
+    setTimeout(() => { if (!settled) numEl.textContent = score; }, 1300);
+
+    app.querySelector('#againExam').onclick = () => startExam(c.id);
+    app.querySelector('#changeCourse').onclick = () => go('exam');
+    app.querySelector('#examHome').onclick = () => { history.length = 0; go(cur() ? 'home' : 'courses'); };
+    const toWrong = app.querySelector('#toWrongBook');
+    if (toWrong) toWrong.onclick = () => {
+      const S = courseState(c.id);
+      wrongIds.forEach(id => {
+        const w = S.wrong[id] || { count: 0 };
+        S.wrong[id] = { count: w.count + 1, lastTs: Date.now(), resolved: false };
+        S.answers[id] = { correct: false, given: ex.answers[id].given, ts: Date.now() };
+      });
+      save();
+      toWrong.disabled = true;
+      toWrong.textContent = `已加入「${c.name}」错题本 ✓`;
+      toast(`已把 ${wrongIds.length} 道错题加入错题本`);
+    };
   }
 
   // ---------- 摸鱼一下 ----------
@@ -911,16 +1280,40 @@
     { k: 'bad', t: '翘，去图书馆', d: '同样是自学，姿势好歹体面一点。' }
   ];
 
-  const SKIP_REASONS = [
-    '闹钟响的时候宿舍正好停电，我摸黑找到了手机，但没找到门。',
-    '食堂阿姨说「再等三分钟」，我等了二十分钟。',
-    '室友的呼噜属于非遗级别，我被绑架了一整晚，刚逃回来。',
-    '出门前发现只有一只袜子，另一只至今在逃。',
-    '在教学楼门口遇到任课老师，我们互相假装没看见，绕了两圈。',
-    '帮六个人带饭，六种口味不要香菜，我在楼下像个外卖中转站。',
-    '手机显示今日步数为 0，为了数据好看，我先绕操场走了两圈。',
-    '刚坐起来就低血糖，为了不在课上晕倒给老师添麻烦，我先去补充能量了。'
-  ];
+  // 小玩意：每种固定 3 个结果，点击依次轮换
+  const TOY_SETS = {
+    early: [
+      { v: '12 分', s: '建议直接请假。硬撑到场，也只是给教室添一具安静的身体。' },
+      { v: '57 分', s: '人是到了，脑子还在食堂排队。别坐前三排，容易被提问。' },
+      { v: '93 分', s: '天选早八人。六点半自然醒，还能顺路背十个单词。' }
+    ],
+    reason: [
+      { v: '闹钟响的时候宿舍正好停电，我摸黑找到了手机，但没找到门。', s: '停电型理由，胜在画面感强。', text: true },
+      { v: '室友的呼噜属于非遗级别，我被绑架了一整晚，刚逃回来。', s: '把锅甩给室友，体现团队协作精神。', text: true },
+      { v: '在楼下帮六个人带饭，六种口味都不要香菜，我像个外卖中转站。', s: '为集体服务而迟到，道德高地站得很稳。', text: true }
+    ],
+    love: [
+      { v: '8%', s: '缘分暂未发货。先把这门课过了，明年再说。' },
+      { v: '46%', s: '薛定谔的桃花：只要不主动，概率就一直是 0。' },
+      { v: '88%', s: '桃花开在图书馆三楼靠窗。建议换个座位，别再对着墙。' }
+    ],
+    mood: [
+      { v: '🧟 行尸走肉', s: '电量 3%，目前仅支持签到、点头和回宿舍。' },
+      { v: '🧋 半糖微醺', s: '能上课，但只能上一半。剩下一半靠咖啡因硬撑。' },
+      { v: '🐶 精神小狗', s: '状态好得反常，建议立刻去学习，别浪费这波天赐。' }
+    ],
+    wallet: [
+      { v: '还剩 3.5 元', s: '已经超度。接下来靠室友的泡面和你的自尊心续命。' },
+      { v: '还剩 86 元', s: '危险区。开始研究哪个窗口最便宜，并假装自己爱吃素。' },
+      { v: '还剩 300 元', s: '看似还行，但离月底还有 20 天，这个数学不太行。' }
+    ],
+    paper: [
+      { v: '22%', s: '还有救。你打开了文档，写了标题，然后关掉了。' },
+      { v: '67%', s: '经典拖延。先整理桌面，再泡杯咖啡，一天就没了。' },
+      { v: '99%', s: 'Deadline 战神。不到最后一晚，灵感绝不降临。' }
+    ]
+  };
+  const TOY_STEP = {};
 
   function fun() {
     const seg = 360 / FOOD_WHEEL.length;
@@ -975,7 +1368,7 @@
       <section class="card">
         <div class="section-head">
           <h2 class="section-title">更多小玩意</h2>
-          <span class="muted small">点一下，图个乐</span>
+          <span class="muted small">点一下换一种，三种轮着来</span>
         </div>
         <div class="toy-grid">
           <div class="toy">
@@ -992,6 +1385,21 @@
             <div class="toy-head"><span class="toy-emoji">💘</span><b>本学期脱单概率</b></div>
             <div class="toy-out" id="loveOut"><b>—</b><small>纯玄学，不负责售后</small></div>
             <button class="btn ghost block sm" data-toy="love">算一算</button>
+          </div>
+          <div class="toy">
+            <div class="toy-head"><span class="toy-emoji">🧠</span><b>今日精神状态</b></div>
+            <div class="toy-out" id="moodOut"><b>—</b><small>人还在，魂不一定</small></div>
+            <button class="btn ghost block sm" data-toy="mood">照一照</button>
+          </div>
+          <div class="toy">
+            <div class="toy-head"><span class="toy-emoji">💸</span><b>本月余额体检</b></div>
+            <div class="toy-out" id="walletOut"><b>—</b><small>花钱一时爽，月底火葬场</small></div>
+            <button class="btn ghost block sm" data-toy="wallet">查余额</button>
+          </div>
+          <div class="toy">
+            <div class="toy-head"><span class="toy-emoji">🐌</span><b>论文拖延指数</b></div>
+            <div class="toy-out" id="paperOut"><b>—</b><small>检测你和 deadline 的距离</small></div>
+            <button class="btn ghost block sm" data-toy="paper">测一测</button>
           </div>
         </div>
       </section>
@@ -1070,45 +1478,46 @@
       gradeOut.innerHTML = `<b>${score}</b><small>${escapeHtml(comment)}</small>`;
     };
 
-    // 更多小玩意
+    // 更多小玩意（每种 3 个结果循环切换）
     const reveal = (el, html) => {
       el.innerHTML = html;
       el.classList.remove('pop');
       void el.offsetWidth;
       el.classList.add('pop');
     };
+    const TOY_OUT = {
+      early: '#earlyOut', reason: '#reasonOut', love: '#loveOut',
+      mood: '#moodOut', wallet: '#walletOut', paper: '#paperOut'
+    };
     app.querySelectorAll('[data-toy]').forEach(btn => {
       btn.addEventListener('click', () => {
         const kind = btn.dataset.toy;
-        if (kind === 'early') {
-          const n = 10 + Math.floor(Math.random() * 90);
-          let c;
-          if (n >= 88) c = '天选早八人。六点半自然醒，还能顺路背十个单词。';
-          else if (n >= 70) c = '勉强清醒。人到教室了，但脑子还在食堂排队。';
-          else if (n >= 50) c = '灵魂留在被窝，肉体负责签到。建议别坐前三排。';
-          else if (n >= 30) c = '你已经在「再睡五分钟」的死循环里了，快跑。';
-          else c = '建议直接放弃。睡好一点，别去教室互相折磨。';
-          reveal(app.querySelector('#earlyOut'), `<b>${n}</b><small>${escapeHtml(c)}</small>`);
-        }
-        if (kind === 'reason') {
-          const r = SKIP_REASONS[Math.floor(Math.random() * SKIP_REASONS.length)];
-          reveal(app.querySelector('#reasonOut'), `<b class="toy-text">${escapeHtml(r)}</b><small>老师信不信，全看你的演技</small>`);
-        }
-        if (kind === 'love') {
-          const n = Math.floor(Math.random() * 100);
-          let c;
-          if (n >= 85) c = '桃花开在图书馆三楼靠窗。建议换个座位，别再对着墙。';
-          else if (n >= 60) c = '有戏。先把「哈哈哈哈」改成「嗯，然后呢」。';
-          else if (n >= 35) c = '薛定谔的桃花：不主动，就一直是 0。';
-          else if (n >= 15) c = '你的另一半可能还在准备高考，别急。';
-          else c = '缘分暂未发货。先把这门课过了，明年再说。';
-          reveal(app.querySelector('#loveOut'), `<b>${n}%</b><small>${escapeHtml(c)}</small>`);
-        }
+        const sets = TOY_SETS[kind];
+        if (!sets) return;
+        const i = TOY_STEP[kind] || 0;
+        const v = sets[i];
+        TOY_STEP[kind] = (i + 1) % sets.length;
+        reveal(app.querySelector(TOY_OUT[kind]),
+          `<b class="${v.text ? 'toy-text' : ''}">${escapeHtml(v.v)}</b><small>${escapeHtml(v.s)}</small>`);
       });
     });
   }
 
   // ---------- helpers ----------
+  function answerDetail(q) {
+    if (q.type === 'judge' && q.answer) return q.answer === 'T' ? '正确 ✓' : '错误 ✗';
+    if (q.type === 'single' && q.answer) {
+      const o = q.options.find(x => x.key === q.answer);
+      return o ? `${q.answer}. ${o.text}` : q.answer;
+    }
+    if (q.type === 'multiple' && q.answer) {
+      return q.answer.split('').map(k => {
+        const o = q.options.find(x => x.key === k);
+        return o ? `${k}. ${o.text}` : k;
+      }).join('；');
+    }
+    return displayAnswer(q);
+  }
   function displayAnswer(q) {
     if (q.type === 'judge' && q.answer) return q.answer === 'T' ? '正确 ✓' : '错误 ✗';
     if (q.type === 'discuss') return '无标准答案（讨论题，见知识点与参考方向）';
