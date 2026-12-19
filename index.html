@@ -5,7 +5,28 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#f5f6fa" />
   <title>期末续命站 · 数仓 / 数据库 / 大数据 / 数据结构</title>
-  <link rel="stylesheet" href="style.css" />
+  <script>
+    // 版本自检：每次刷新都会对比线上版本，发现更新就自动强制拉取最新资源
+    (function () {
+      var V = '20261219a';
+      try {
+        fetch('version.json?t=' + Date.now(), { cache: 'no-store' })
+          .then(function (r) { return r.json(); })
+          .then(function (d) {
+            if (!d || !d.v || d.v === V) return;
+            var u = new URL(location.href);
+            if (u.searchParams.get('v') === d.v) return;
+            u.searchParams.set('v', d.v);
+            location.replace(u.toString());
+          })
+          .catch(function () {});
+      } catch (e) {}
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('sw.js').catch(function () {});
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="style.css?v=20261219a" />
 </head>
 <body>
   <header class="topbar">
@@ -53,11 +74,11 @@
 
   <main id="app"></main>
 
-  <script src="data/questions.js"></script>
-  <script src="data/knowledge.js"></script>
-  <script src="data/db-questions.js"></script>
-  <script src="data/bigdata-questions.js"></script>
-  <script src="data/ds-questions.js"></script>
-  <script src="app.js"></script>
+  <script src="data/questions.js?v=20261219a"></script>
+  <script src="data/knowledge.js?v=20261219a"></script>
+  <script src="data/db-questions.js?v=20261219a"></script>
+  <script src="data/bigdata-questions.js?v=20261219a"></script>
+  <script src="data/ds-questions.js?v=20261219a"></script>
+  <script src="app.js?v=20261219a"></script>
 </body>
 </html>
